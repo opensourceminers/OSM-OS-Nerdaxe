@@ -30,6 +30,12 @@
     "Schutzeinstellungen bleiben unveraendert vom Upstream."
   ],
   "devices": {
+    "nerdaxegaia": {
+      "_name": "Nerdaxe Gaia",
+      "_comment": "Betreiber 01.12.2026: 420 MHz / 1000 mV statt 350 / 940. Messreihe bitaxe.de 01.12.2026 am selben Geraet: 350/940 1,95 TH/s bei 13,5 J/TH, 420/1000 2,73 TH/s bei 11,8 J/TH.",
+      "frequency": 420,
+      "core_voltage": 1000
+    },
     "nerdaxegaiapro": {
       "_name": "Nerdaxe Gaia Pro",
       "frequency": 440,
