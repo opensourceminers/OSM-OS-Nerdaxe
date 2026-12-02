@@ -38,9 +38,9 @@
     },
     "nerdaxegaiapro": {
       "_name": "Nerdaxe Gaia Pro",
-      "_comment": "Betreiber 02.12.2026: mindestens 3 TH/s. Messreihe bitaxe.de 02.12.2026 am Gaia mit Kupferkuehler AXP60, je 15 min: 440/1020 2,97 TH/s 11,6 J/TH 28,9 A; 450/1030 3,06 TH/s 11,6 J/TH 29,8 A (3,2 A unter der 33-A-Abschaltung); 460/1040 3,15 TH/s 31,0 A; 480/1040 32,5 A; 500/1060 Schutzabschaltung.",
-      "frequency": 450,
-      "core_voltage": 1030
+      "_comment": "Betreiber 02.12.2026 abends: zurueck auf 440/1020. Reglerstrom bei 440/1020 an zwei Geraeten 28,9 und 30,1 A, bei 450/1030 29,8 und 31,3 A (Schutzabschaltung 33 A); laut Betreiber loesen einzelne Copper Pro schon bei 440/1020 aus. 440/1020 bringt gemessen 2,97 und 3,02 TH/s. 450/460 MHz bleiben in der Auswahl.",
+      "frequency": 440,
+      "core_voltage": 1020
     },
     "nerdaxegamma": {
       "_name": "Nerdaxe Gamma",
