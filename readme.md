@@ -1,12 +1,30 @@
 # OSM-OS Nerdaxe
 
-Fork von [shufps/ESP-Miner-NerdQAxePlus](https://github.com/shufps/ESP-Miner-NerdQAxePlus) durch
-[Open Source Miners](https://opensourceminers.de). Identisch mit dem Original, geaendert sind nur die Defaults:
+Fork von [shufps/ESP-Miner-NerdQAxePlus](https://github.com/shufps/ESP-Miner-NerdQAxePlus) (NerdOS) durch
+[Open Source Miners](https://opensourceminers.de). Basis ist die jeweils letzte stabile NerdOS-Version.
+Geändert sind die Auslieferungseinstellungen und einige Schutz- und Komfortfunktionen für die Nerdaxe Gaia:
 
-- Default-Pool: `pool.opensourceminers.de:3333`
-- NerdAxeGamma: Default 636 MHz / 1125 mV
+- **Auslieferungseinstellungen** aus [`osm-settings.json`](osm-settings.json): Pool `pool.bitaxe.de:3333`,
+  Ersatz-Pool `pool.opensourceminers.de:3333`, Hostname `OSM-Miner`, Lüfter-PID mit 60 °C Zieltemperatur,
+  Abschaltung bei 70 °C; NerdAxeGamma 650 MHz / 1150 mV, Nerdaxe Gaia 360 MHz / 940 mV,
+  Nerdaxe Gaia Pro (Gaia Copper Pro) 440 MHz / 1020 mV. Die CI prüft vor jedem Build, dass die Images
+  dazu passen (`tools/osm_settings.py --check`).
+- **Mining ab Werk:** Nach einer Werksinstallation startet der Miner sofort mit dem voreingestellten Pool.
+- **Nerdaxe Gaia und Gaia Pro** (einphasiger Spannungsregler TPS546, Schutzabschaltung bei rund 33 A):
+  - *Stromwächter:* Liegt der Reglerstrom 6 s über 31 A, geht die Firmware eine Takt-/Spannungsstufe
+    tiefer und speichert das. Schaltet der Regler trotzdem ab, startet sie eine Stufe tiefer neu, statt
+    stehen zu bleiben.
+  - *Temperaturwächter:* Liegt der Chip 10 s über der Überhitzungsgrenze minus 2 °C (Standard 68 °C),
+    geht die Firmware eine Stufe tiefer, statt bei 70 °C abzuschalten.
+  - *Auto-Optimierung* (Einstellungen → Mining, ab Werk aus): Hat das Gerät 20 Minuten lang Reserve bei
+    Strom und Temperatur, probiert die Firmware die nächste gemessene Stufe (Gaia 350–400 MHz,
+    Gaia Pro 420–460 MHz), misst 10 Minuten und behält sie nur, wenn die Hashrate wirklich steigt.
+    Nach unten gehen die Wächter. Status in der API: `autoOptimize`, `autoOptimizeStatus`.
+- Web-Oberfläche mit OSM-Branding und Update-Kacheln für OSM- und shufps-Releases.
+- Versionen: `v<NerdOS-Version>.<Zähler>-osm`, z. B. `v1.1.3.2-osm`.
 
-Flashen im Browser: [flasher.opensourceminers.de](https://flasher.opensourceminers.de) · Lizenz: GPLv3 (wie Upstream)
+Flashen im Browser: [flasher.opensourceminers.de](https://flasher.opensourceminers.de) und
+[flasher.bitaxe.de](https://flasher.bitaxe.de) · Lizenz: GPLv3 (wie Upstream)
 
 ---
 <a href="https://github.com/shufps/nerd-os-rs"><img src="docs/images/nerd-os-rs-banner.svg" alt="NerdOS continues in Rust: shufps/nerd-os-rs" width="100%"></a>
