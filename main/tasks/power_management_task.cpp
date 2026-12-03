@@ -111,8 +111,10 @@ void PowerManagementTask::checkVrFrequencyChanged()
     }
 }
 
-// Saves the next lower entry of the board's frequency list as the ASIC frequency.
-// applyAsicSettings() applies it on the next loop. False if there is none.
+// Saves the next lower entry of the board's frequency list as the ASIC frequency,
+// and the board's voltage for it if that is lower than the current one (a too high
+// voltage would keep the current up and cost further steps). applyAsicSettings()
+// applies both on the next loop. False if there is no lower frequency.
 bool PowerManagementTask::lowerAsicFrequency()
 {
     int current = m_board->getAsicFrequency();
@@ -126,6 +128,10 @@ bool PowerManagementTask::lowerAsicFrequency()
         return false;
     }
     Config::setAsicFrequency(lower);
+    int voltage = m_board->getCurrentGuardVoltageMillis(lower);
+    if (voltage > 0 && voltage < m_board->getAsicVoltageMillis()) {
+        Config::setAsicVoltage(voltage);
+    }
     m_board->loadSettings();
     return true;
 }
@@ -181,10 +187,11 @@ void PowerManagementTask::checkCurrentGuard(float vout, float iout)
     m_lastGuardStepUs = now;
     m_currentGuardSamples = 0;
 
+    int voltage = m_board->getAsicVoltageMillis();
     if (lowerAsicFrequency()) {
         Config::flush();
-        ESP_LOGW(TAG, "current guard: iout %.2f A above %.1f A, frequency %d -> %d MHz (saved)", iout, guardA, frequency,
-                 m_board->getAsicFrequency());
+        ESP_LOGW(TAG, "current guard: iout %.2f A above %.1f A, %d MHz / %d mV -> %d MHz / %d mV (saved)", iout, guardA,
+                 frequency, voltage, m_board->getAsicFrequency(), m_board->getAsicVoltageMillis());
     } else {
         ESP_LOGW(TAG, "current guard: iout %.2f A above %.1f A, already at the lowest frequency %d MHz", iout, guardA,
                  frequency);

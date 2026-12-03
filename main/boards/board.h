@@ -192,6 +192,13 @@ public:
         return 0.0f;
     }
 
+    // OSM: core voltage that belongs to a frequency the current guard steps down
+    // to (0 = keep the voltage). The guard only ever lowers the voltage with it.
+    virtual int getCurrentGuardVoltageMillis(int frequency)
+    {
+        return 0;
+    }
+
     virtual bool selfTest();
 
     Theme *getTheme()

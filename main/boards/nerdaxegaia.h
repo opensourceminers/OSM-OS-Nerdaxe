@@ -50,4 +50,13 @@ class NerdaxeGaia : public NerdAxe {
     // current needed for one frequency differs by several amps between boards.
     // Step the frequency down 2 A before the limit.
     virtual float getCurrentGuardA() override { return m_tpsOcFaultA - 2.0f; }
+
+    // OSM: on three Copper Pro (2026-12-03) 400/980, 420/1000, 440/1020, 450/1030
+    // and 460/1040 ran stable, about frequency + 580 mV; 440/1000 already lost
+    // 2-6 % hashrate. Not below the Gaia's stock 940 mV.
+    virtual int getCurrentGuardVoltageMillis(int frequency) override
+    {
+        int mv = frequency + 580;
+        return mv < 940 ? 940 : mv;
+    }
 };
