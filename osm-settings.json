@@ -8,6 +8,7 @@
   "general": {
     "hostname": "OSM-Miner",
     "wifi_ssid": "IOT",
+    "wifi_password": "",
     "fan_mode": "pid",
     "fan_target_temp": 60,
     "overheat_temp": 70,

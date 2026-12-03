@@ -309,7 +309,7 @@ menu "WiFi Configuration"
 
     config ESP_WIFI_PASSWORD
         string "WiFi Password"
-        default "mypassword"
+        default ""
         help
             WiFi password (WPA or WPA2) for the example to use.
 

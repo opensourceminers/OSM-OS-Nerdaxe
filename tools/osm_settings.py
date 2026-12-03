@@ -41,6 +41,7 @@ def kconfig_targets(g):
         "STRATUM_FALLBACK_USER": f'"{g["backup_pool"]["user"]}"',
         "STRATUM_FALLBACK_PW": f'"{g["backup_pool"]["password"]}"',
         "ESP_WIFI_SSID": f'"{g["wifi_ssid"]}"',
+        "ESP_WIFI_PASSWORD": f'"{g["wifi_password"]}"',
         "OVERHEAT_TEMP": str(g["overheat_temp"]),
     }
 
