@@ -392,7 +392,10 @@ extern "C" void app_main(void)
         setup_network(board->hasEthernet());
 
         // when a username is configured we will continue with startup and start mining
-        char *username = Config::cfgGetStrAlloc(NVS_CONFIG_STRATUM_USER, "");
+        // OSM: fall back to the image default (CONFIG_STRATUM_USER) like the stratum
+        // client does - factory images ship with an empty NVS, and without this the
+        // miner would join WiFi with the preset pool but never start hashing.
+        char *username = Config::getStratumUser();
         MemoryGuard gUsername(username);
         if (username && username[0] != '\0') {
             // wifi is connected, switch the AP off (no-op if already done by NetworkManager)
