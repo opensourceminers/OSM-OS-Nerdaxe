@@ -36,9 +36,16 @@ class PowerManagementTask {
     FanController m_fanController;
     Board* m_board = nullptr;
 
+    // OSM current guard (see checkCurrentGuard())
+    int m_currentGuardSamples = 0;
+    int m_vrOffSamples = 0;
+    uint64_t m_lastGuardStepUs = 0;
+
     void checkCoreVoltageChanged();
     void checkAsicFrequencyChanged();
     void checkVrFrequencyChanged();
+    bool lowerAsicFrequency();
+    void checkCurrentGuard(float vout, float iout);
     void readAndPublishPowerTelemetry();
     void applyAsicSettings();
     void task();

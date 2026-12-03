@@ -18,6 +18,12 @@
 
 #define POLL_RATE 2000
 
+// OSM current guard: samples are POLL_RATE apart
+#define CURRENT_GUARD_SAMPLES 3                    // 6 s above the guard before stepping down
+#define CURRENT_GUARD_HOLDOFF_US sec_to_us(60)     // let current and temperature settle after a step
+#define VR_OFF_SAMPLES 2                           // 4 s of collapsed Vcore = regulator latched off
+#define VR_OFF_VOLTS 0.1f
+
 static const char *TAG = "power_management";
 
 // #define MEASURE_LOOP_TIME
@@ -102,6 +108,86 @@ void PowerManagementTask::checkVrFrequencyChanged()
         m_board->setVrFrequency(vrFrequency);
         ESP_LOGI(TAG, "setting version rolling frequency to %luHz", vrFrequency);
         lastVrFrequency = vrFrequency;
+    }
+}
+
+// Saves the next lower entry of the board's frequency list as the ASIC frequency.
+// applyAsicSettings() applies it on the next loop. False if there is none.
+bool PowerManagementTask::lowerAsicFrequency()
+{
+    int current = m_board->getAsicFrequency();
+    int lower = 0;
+    for (uint32_t f : m_board->getFrequencyOptions()) {
+        if ((int) f < current && (int) f > lower) {
+            lower = (int) f;
+        }
+    }
+    if (!lower) {
+        return false;
+    }
+    Config::setAsicFrequency(lower);
+    m_board->loadSettings();
+    return true;
+}
+
+// OSM: Some regulators (TPS546 on the Gaia) latch off at their over-current limit
+// without reporting a fault: Vcore drops to 0 V and the miner idles at a few watts
+// until a restart. The current for one frequency differs by several amps between
+// boards, so no single default fits all of them. Step the frequency down before
+// the limit; if the regulator latched off anyway, save a lower frequency and
+// restart, which clears the latch.
+void PowerManagementTask::checkCurrentGuard(float vout, float iout)
+{
+    float guardA = m_board->getCurrentGuardA();
+    if (guardA <= 0.0f || m_shutdown || !m_board->isInitialized() ||
+        SYSTEM_MODULE.getBoardError() != Board::Error::NONE) {
+        m_currentGuardSamples = 0;
+        m_vrOffSamples = 0;
+        return;
+    }
+
+    int frequency = m_board->getAsicFrequency();
+    float vset = (float) m_board->getAsicVoltageMillis() / 1000.0f;
+
+    if (vset > 0.5f && vout < VR_OFF_VOLTS) {
+        if (++m_vrOffSamples < VR_OFF_SAMPLES) {
+            return;
+        }
+        bool lowered = lowerAsicFrequency();
+        ESP_LOGE(TAG, "current guard: regulator shut down at %d MHz (vout %.2f V), %s", frequency, vout,
+                 lowered ? "restarting one frequency step lower" : "already at the lowest frequency");
+        SYSTEM_MODULE.setBoardError(Board::Error::IOUT_OC_FAULT, (uint32_t) frequency);
+        if (lowered) {
+            // the flush task writes the new frequency after ~100 ms
+            Config::flush();
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            restart();
+        }
+        return;
+    }
+    m_vrOffSamples = 0;
+
+    if (iout <= guardA) {
+        m_currentGuardSamples = 0;
+        return;
+    }
+    if (++m_currentGuardSamples < CURRENT_GUARD_SAMPLES) {
+        return;
+    }
+    uint64_t now = esp_timer_get_time();
+    if (m_lastGuardStepUs && now - m_lastGuardStepUs < CURRENT_GUARD_HOLDOFF_US) {
+        return;
+    }
+    m_lastGuardStepUs = now;
+    m_currentGuardSamples = 0;
+
+    if (lowerAsicFrequency()) {
+        Config::flush();
+        ESP_LOGW(TAG, "current guard: iout %.2f A above %.1f A, frequency %d -> %d MHz (saved)", iout, guardA, frequency,
+                 m_board->getAsicFrequency());
+    } else {
+        ESP_LOGW(TAG, "current guard: iout %.2f A above %.1f A, already at the lowest frequency %d MHz", iout, guardA,
+                 frequency);
     }
 }
 
@@ -196,6 +282,8 @@ void PowerManagementTask::readAndPublishPowerTelemetry()
         SYSTEM_MODULE.setBoardError(error, status);
         m_board->setVoltage(0.0);
     }
+
+    checkCurrentGuard(vout, iout);
 
     m_voltage = vin * 1000.0;
     m_current = iin * 1000.0;

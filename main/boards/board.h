@@ -184,6 +184,14 @@ public:
         return Error::NONE;
     }
 
+    // OSM: regulator output current above which the power management steps the
+    // ASIC frequency down (0 = guard off). For regulators that latch off at
+    // their over-current limit without reporting a fault.
+    virtual float getCurrentGuardA()
+    {
+        return 0.0f;
+    }
+
     virtual bool selfTest();
 
     Theme *getTheme()

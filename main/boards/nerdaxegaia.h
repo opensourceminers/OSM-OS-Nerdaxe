@@ -45,4 +45,9 @@ class NerdaxeGaia : public NerdAxe {
 
     virtual bool hasEthernet() override { return m_hasEth; }
     virtual const EthPins *getEthPins() override;
+
+    // OSM: the TPS546 latches off at m_tpsOcFaultA without a fault report, and the
+    // current needed for one frequency differs by several amps between boards.
+    // Step the frequency down 2 A before the limit.
+    virtual float getCurrentGuardA() override { return m_tpsOcFaultA - 2.0f; }
 };
