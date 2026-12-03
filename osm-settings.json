@@ -32,9 +32,9 @@
   "devices": {
     "nerdaxegaia": {
       "_name": "Nerdaxe Gaia",
-      "_comment": "Betreiber 01.12.2026: 420 MHz / 1000 mV statt 350 / 940. Messreihe bitaxe.de 01.12.2026 am selben Geraet: 350/940 1,95 TH/s bei 13,5 J/TH, 420/1000 2,73 TH/s bei 11,8 J/TH.",
-      "frequency": 420,
-      "core_voltage": 1000
+      "_comment": "Ziel ca. 2,6 TH/s (Copper Pro = 3 TH/s, eigenes Image). 03.12.2026: 420/1000 (seit 01.12.) loeste an einzelnen Geraeten die 33-A-Schutzabschaltung aus. Messung am stromhungrigsten Testgeraet (192.168.20.55, Serienkuehler): 350/940 25,5 A, 380/940 2,6 TH/s bei 27,8 A und 31 W, 380/960 28,9 A, 420/1000 hochgerechnet ca. 32,6 A.",
+      "frequency": 380,
+      "core_voltage": 940
     },
     "nerdaxegaiapro": {
       "_name": "Nerdaxe Gaia Pro",
