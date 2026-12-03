@@ -33,8 +33,8 @@
   "devices": {
     "nerdaxegaia": {
       "_name": "Nerdaxe Gaia",
-      "_comment": "Ziel ca. 2,6 TH/s (Copper Pro = 3 TH/s, eigenes Image). 03.12.2026: 420/1000 (seit 01.12.) loeste an einzelnen Geraeten die 33-A-Schutzabschaltung aus. Messung am stromhungrigsten Testgeraet (192.168.20.55, Serienkuehler): 350/940 25,5 A, 380/940 2,6 TH/s bei 27,8 A und 31 W, 380/960 28,9 A, 420/1000 hochgerechnet ca. 32,6 A.",
-      "frequency": 380,
+      "_comment": "2,5 TH/s (Copper Pro 3 TH/s, eigenes Image). Betreiber-Entscheidung 03.12.2026 nach Messreihe an vier Geraeten mit Serienkuehler (messungen/2026-12-03-gaia-normal): 380/940 lief mit 2,6 TH/s, aber Luefter 100 %, Chip 63-66 C und beim stromhungrigsten Geraet nur 0,3 A unter dem Stromwaechter. 360/940: 2,47-2,50 TH/s, 28,3-28,9 A, Chip 63-64 C. Mehr holt die Auto-Optimierung (Schalter), wenn Raum und Geraet es hergeben.",
+      "frequency": 360,
       "core_voltage": 940
     },
     "nerdaxegaiapro": {
