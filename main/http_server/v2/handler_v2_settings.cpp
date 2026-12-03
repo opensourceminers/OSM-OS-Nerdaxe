@@ -260,10 +260,10 @@ esp_err_t PATCH_V2_settings(httpd_req_t *req)
     if (doc["invertFanPolarity"].is<bool>()) {
         Config::setFanPolarity(doc["invertFanPolarity"].as<bool>());
     }
-#if defined(NERDAXE) || defined(NERDAXEGAMMA)
-    if (doc["autoOptimize"].is<bool>()) {   // OSM
+    if (doc["autoOptimize"].is<bool>()) {   // OSM, all boards (unsupported ones ignore it)
         Config::setAutoOptimizeEnabled(doc["autoOptimize"].as<bool>());
     }
+#if defined(NERDAXE) || defined(NERDAXEGAMMA)
     if (doc["pidUseMax"].is<bool>()) {
         Config::setFanPidUseMax(doc["pidUseMax"].as<bool>());
     }
