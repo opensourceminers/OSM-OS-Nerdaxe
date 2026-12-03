@@ -20,7 +20,7 @@
 
 // OSM current guard: samples are POLL_RATE apart
 #define CURRENT_GUARD_SAMPLES 3                    // 6 s above the guard before stepping down
-#define CURRENT_GUARD_HOLDOFF_US sec_to_us(60)     // let current and temperature settle after a step
+#define CURRENT_GUARD_HOLDOFF_US sec_to_us(10)     // let a new frequency take effect before the next step
 #define VR_OFF_SAMPLES 2                           // 4 s of collapsed Vcore = regulator latched off
 #define VR_OFF_VOLTS 0.1f
 
