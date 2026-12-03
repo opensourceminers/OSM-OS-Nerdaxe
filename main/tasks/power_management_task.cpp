@@ -38,7 +38,8 @@
 #define AO_UP_VR_MAX_C 85.0f
 #define AO_KEEP_CURRENT_MARGIN_A 0.5f              // a new step must stay this far below the guards
 #define AO_KEEP_TEMP_MARGIN_C 1.0f
-#define AO_BLOCK_FAILED_US sec_to_us(6 * 3600)     // probe without gain or too close to a limit
+#define AO_BLOCK_FAILED_H 6                        // probe without gain or too close to a limit: 6 h,
+#define AO_BLOCK_FAILED_MAX_SHIFT 3                // doubled after each further failure (12, 24, 48 h)
 #define AO_BLOCK_GUARD_US sec_to_us(2 * 3600)      // a guard stepped down from it
 #define AO_BLOCK_TRIP_US sec_to_us(24 * 3600)      // the regulator latched off on it
 
@@ -322,6 +323,22 @@ void PowerManagementTask::autoOptimizeBlock(int idx, uint64_t now, uint64_t forU
     }
 }
 
+// A failed probe leaves the step alone for 6 h, and twice as long after each
+// further failure, so a board that cannot hold it stops trying every few hours.
+// Returns the hours.
+int PowerManagementTask::autoOptimizeFail(int idx, uint64_t now)
+{
+    if (idx < 0 || idx >= AO_MAX_STEPS) {
+        return 0;
+    }
+    int hours = AO_BLOCK_FAILED_H << std::min<int>(m_ao.fails[idx], AO_BLOCK_FAILED_MAX_SHIFT);
+    if (m_ao.fails[idx] < 255) {
+        m_ao.fails[idx]++;
+    }
+    autoOptimizeBlock(idx, now, sec_to_us(3600ULL * hours));
+    return hours;
+}
+
 // OSM auto-optimizer (off by default, setting "autoopt"). Boards with measured
 // frequency/voltage steps (getAutoOptimizeSteps()) try the next step up when the
 // current, chip and regulator temperatures had headroom for 20 minutes, keep it
@@ -381,9 +398,14 @@ void PowerManagementTask::autoOptimize()
     if (mhz != m_ao.lastMhz || mv != m_ao.lastMv) {
         if (mhz < m_ao.lastMhz) {
             int left = autoOptimizeStepIndex(m_ao.lastMhz);
-            autoOptimizeBlock(left, now, m_ao.probing ? AO_BLOCK_FAILED_US : AO_BLOCK_GUARD_US);
+            int hours = 2;
+            if (m_ao.probing) {
+                hours = autoOptimizeFail(left, now);
+            } else {
+                autoOptimizeBlock(left, now, AO_BLOCK_GUARD_US);
+            }
             ESP_LOGW(TAG, "auto-optimize: stepped down from %u MHz by a guard, not trying it for %d h", m_ao.lastMhz,
-                     m_ao.probing ? 6 : 2);
+                     hours);
         } else {
             ESP_LOGI(TAG, "auto-optimize: setting changed to %u MHz / %u mV", mhz, mv);
         }
@@ -432,15 +454,18 @@ void PowerManagementTask::autoOptimize()
         bool currentOk = guardA <= 0.0f || m_ao.ioutMax <= guardA - AO_KEEP_CURRENT_MARGIN_A;
         bool tempOk = m_ao.tempMax <= guardC - AO_KEEP_TEMP_MARGIN_C;
         if (mean >= need && currentOk && tempOk) {
+            if (m_ao.probeIdx >= 0 && m_ao.probeIdx < AO_MAX_STEPS) {
+                m_ao.fails[m_ao.probeIdx] = 0;
+            }
             ESP_LOGI(TAG,
                      "auto-optimize: keeping %u MHz / %u mV: %.0f GH/s (before %.0f), iout max %.2f A, chip max %.1f C",
                      mhz, mv, mean, m_ao.baseline, m_ao.ioutMax, m_ao.tempMax);
         } else {
-            autoOptimizeBlock(m_ao.probeIdx, now, AO_BLOCK_FAILED_US);
+            int hours = autoOptimizeFail(m_ao.probeIdx, now);
             ESP_LOGW(TAG,
                      "auto-optimize: back to %u MHz / %u mV: %.0f GH/s (needed %.0f), iout max %.2f A, chip max %.1f C"
-                     " - not trying %u MHz for 6 h",
-                     m_ao.prevMhz, m_ao.prevMv, mean, need, m_ao.ioutMax, m_ao.tempMax, mhz);
+                     " - not trying %u MHz for %d h",
+                     m_ao.prevMhz, m_ao.prevMv, mean, need, m_ao.ioutMax, m_ao.tempMax, mhz, hours);
             autoOptimizeSet(m_ao.prevMhz, m_ao.prevMv);
         }
         m_ao.probing = false;

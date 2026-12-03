@@ -57,6 +57,7 @@ class PowerManagementTask {
         uint64_t phaseStartUs = 0;         // start of the current window
         uint64_t settleUntilUs = 0;        // samples before this are ignored
         uint64_t blockedUntilUs[AO_MAX_STEPS] = {};
+        uint8_t fails[AO_MAX_STEPS] = {};  // failed probes per step since the last success
         uint32_t samples = 0, hashSamples = 0;
         double hashSum = 0;
         float baseline = 0;                // mean chip hashrate before the probe
@@ -76,6 +77,7 @@ class PowerManagementTask {
     void autoOptimizeSet(uint16_t mhz, uint16_t mv);
     void autoOptimizeRestartWindow(uint64_t now, bool settle);
     void autoOptimizeBlock(int idx, uint64_t now, uint64_t forUs);
+    int autoOptimizeFail(int idx, uint64_t now);
     void readAndPublishPowerTelemetry();
     void applyAsicSettings();
     void task();
