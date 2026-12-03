@@ -19,7 +19,9 @@ Geändert sind die Auslieferungseinstellungen und einige Schutz- und Komfortfunk
   - *Auto-Optimierung* (Einstellungen → Mining, ab Werk aus): Hat das Gerät 20 Minuten lang Reserve bei
     Strom und Temperatur, probiert die Firmware die nächste gemessene Stufe (Gaia 350–400 MHz,
     Gaia Pro 420–460 MHz), misst 10 Minuten und behält sie nur, wenn die Hashrate wirklich steigt.
-    Nach unten gehen die Wächter. Status in der API: `autoOptimize`, `autoOptimizeStatus`.
+    Eine Stufe, die das nicht schafft, lässt sie 6 Stunden aus, nach jedem weiteren Fehlschlag doppelt so
+    lange (bis 48 Stunden). Nach unten gehen die Wächter. Status in der API: `autoOptimize`,
+    `autoOptimizeStatus`.
 - Web-Oberfläche mit OSM-Branding und Update-Kacheln für OSM- und shufps-Releases.
 - Versionen: `v<NerdOS-Version>.<Zähler>-osm`, z. B. `v1.1.3.2-osm`.
 
