@@ -59,4 +59,17 @@ class NerdaxeGaia : public NerdAxe {
         int mv = frequency + 580;
         return mv < 940 ? 940 : mv;
     }
+
+    // OSM: with the stock cooler the fan runs at 100 % and the chip at 63-67 C at
+    // 380/940 (four boards, 2026-12-03) - only a few degrees below the 70 C
+    // shutdown, which stays off until a restart. Step down 2 C before it instead.
+    virtual float getTempGuardMarginC() override { return 2.0f; }
+
+    // OSM: steps measured on four stock-cooler Gaias (2026-12-03): 380/940 is the
+    // most that runs below the current guard; 400/960 only on cold days.
+    virtual const std::vector<TuneStep> &getAutoOptimizeSteps() override
+    {
+        static const std::vector<TuneStep> steps = {{350, 940}, {360, 940}, {380, 940}, {400, 960}};
+        return steps;
+    }
 };

@@ -40,12 +40,42 @@ class PowerManagementTask {
     int m_currentGuardSamples = 0;
     int m_vrOffSamples = 0;
     uint64_t m_lastGuardStepUs = 0;
+    float m_lastIout = 0.0f;
+
+    // OSM temperature guard (see checkTempGuard())
+    int m_tempGuardSamples = 0;
+    uint64_t m_lastTempStepUs = 0;
+
+    // OSM auto-optimizer (see autoOptimize())
+    static constexpr int AO_MAX_STEPS = 8;
+    struct AutoOptimizeState {
+        bool active = false;               // enabled and initialized in the last loop
+        bool probing = false;              // trying the next step
+        int probeIdx = -1;
+        uint16_t prevMhz = 0, prevMv = 0;  // setting before the probe
+        uint16_t lastMhz = 0, lastMv = 0;  // to notice changes by the guards or the user
+        uint64_t phaseStartUs = 0;         // start of the current window
+        uint64_t settleUntilUs = 0;        // samples before this are ignored
+        uint64_t blockedUntilUs[AO_MAX_STEPS] = {};
+        uint32_t samples = 0, hashSamples = 0;
+        double hashSum = 0;
+        float baseline = 0;                // mean chip hashrate before the probe
+        float ioutMax = 0, tempMax = 0, vrMax = 0;
+    } m_ao;
+    char m_aoStatus[96] = "off";
 
     void checkCoreVoltageChanged();
     void checkAsicFrequencyChanged();
     void checkVrFrequencyChanged();
     bool lowerAsicFrequency();
     void checkCurrentGuard(float vout, float iout);
+    float tempGuardLimitC();
+    void checkTempGuard();
+    void autoOptimize();
+    int autoOptimizeStepIndex(int mhz);
+    void autoOptimizeSet(uint16_t mhz, uint16_t mv);
+    void autoOptimizeRestartWindow(uint64_t now, bool settle);
+    void autoOptimizeBlock(int idx, uint64_t now, uint64_t forUs);
     void readAndPublishPowerTelemetry();
     void applyAsicSettings();
     void task();
@@ -91,6 +121,12 @@ class PowerManagementTask {
     }
 
     uint16_t getFanRPM(int channel);
+
+    // OSM: one-line state of the auto-optimizer for the API
+    const char *getAutoOptimizeStatus()
+    {
+        return m_aoStatus;
+    }
 
     uint16_t getFanPerc(int ch = 0)
     {

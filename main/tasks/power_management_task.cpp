@@ -24,6 +24,24 @@
 #define VR_OFF_SAMPLES 2                           // 4 s of collapsed Vcore = regulator latched off
 #define VR_OFF_VOLTS 0.1f
 
+// OSM temperature guard
+#define TEMP_GUARD_SAMPLES 5                       // 10 s above the limit before stepping down
+#define TEMP_GUARD_HOLDOFF_US sec_to_us(120)       // the chip needs a minute or two to cool down
+
+// OSM auto-optimizer
+#define AO_SETTLE_US sec_to_us(3 * 60)             // ignore the first minutes after a change
+#define AO_STABLE_US sec_to_us(20 * 60)            // time at a setting before trying the next step
+#define AO_PROBE_US sec_to_us(13 * 60)             // settle + 10 min measuring on a new step
+#define AO_MIN_FILL 0.8f                           // share of samples that need a hashrate reading
+#define AO_UP_CURRENT_MARGIN_A 1.5f                // headroom to the current guard to try a step up
+#define AO_UP_TEMP_MARGIN_C 3.0f                   // headroom to the temperature guard to try a step up
+#define AO_UP_VR_MAX_C 85.0f
+#define AO_KEEP_CURRENT_MARGIN_A 0.5f              // a new step must stay this far below the guards
+#define AO_KEEP_TEMP_MARGIN_C 1.0f
+#define AO_BLOCK_FAILED_US sec_to_us(6 * 3600)     // probe without gain or too close to a limit
+#define AO_BLOCK_GUARD_US sec_to_us(2 * 3600)      // a guard stepped down from it
+#define AO_BLOCK_TRIP_US sec_to_us(24 * 3600)      // the regulator latched off on it
+
 static const char *TAG = "power_management";
 
 // #define MEASURE_LOOP_TIME
@@ -118,6 +136,21 @@ void PowerManagementTask::checkVrFrequencyChanged()
 bool PowerManagementTask::lowerAsicFrequency()
 {
     int current = m_board->getAsicFrequency();
+
+    // with the auto-optimizer on, step along its measured frequency/voltage pairs
+    const auto &steps = m_board->getAutoOptimizeSteps();
+    if (!steps.empty() && Config::isAutoOptimizeEnabled()) {
+        for (int i = (int) steps.size() - 1; i >= 0; i--) {
+            if (steps[i].mhz < current) {
+                Config::setAsicFrequency(steps[i].mhz);
+                Config::setAsicVoltage(steps[i].mv);
+                m_board->loadSettings();
+                return true;
+            }
+        }
+        // below the lowest step: continue with the board's frequency list
+    }
+
     int lower = 0;
     for (uint32_t f : m_board->getFrequencyOptions()) {
         if ((int) f < current && (int) f > lower) {
@@ -163,6 +196,10 @@ void PowerManagementTask::checkCurrentGuard(float vout, float iout)
         ESP_LOGE(TAG, "current guard: regulator shut down at %d MHz (vout %.2f V), %s", frequency, vout,
                  lowered ? "restarting one frequency step lower" : "already at the lowest frequency");
         SYSTEM_MODULE.setBoardError(Board::Error::IOUT_OC_FAULT, (uint32_t) frequency);
+        if (lowered && Config::isAutoOptimizeEnabled() && !m_board->getAutoOptimizeSteps().empty()) {
+            // the optimizer must not try this step again right after the restart
+            Config::setAutoOptimizeTripMhz((uint16_t) frequency);
+        }
         if (lowered) {
             // the flush task writes the new frequency after ~100 ms
             Config::flush();
@@ -198,6 +235,254 @@ void PowerManagementTask::checkCurrentGuard(float vout, float iout)
     }
 }
 
+// OSM: chip temperature at which the temperature guard steps down; 0 = no guard.
+float PowerManagementTask::tempGuardLimitC()
+{
+    float margin = m_board->getTempGuardMarginC();
+    uint16_t overheat = m_fanController.getOverheatTemp(0);
+    if (margin <= 0.0f || overheat == 0) {
+        return 0.0f;
+    }
+    return (float) overheat - margin;
+}
+
+// OSM: Above the overheat temperature the firmware switches the chip off, and it
+// stays off until a restart. Boards that run close to it (the Gaia with its stock
+// cooler: fan at 100 %, chip 63-67 C) step the frequency down shortly before
+// instead, like the current guard does for the regulator limit.
+void PowerManagementTask::checkTempGuard()
+{
+    float limit = tempGuardLimitC();
+    if (limit <= 0.0f || m_shutdown || !m_board->isInitialized() ||
+        SYSTEM_MODULE.getBoardError() != Board::Error::NONE || m_chipTempMax <= limit) {
+        m_tempGuardSamples = 0;
+        return;
+    }
+    if (++m_tempGuardSamples < TEMP_GUARD_SAMPLES) {
+        return;
+    }
+    uint64_t now = esp_timer_get_time();
+    if (m_lastTempStepUs && now - m_lastTempStepUs < TEMP_GUARD_HOLDOFF_US) {
+        return;
+    }
+    m_lastTempStepUs = now;
+    m_tempGuardSamples = 0;
+
+    int frequency = m_board->getAsicFrequency();
+    int voltage = m_board->getAsicVoltageMillis();
+    if (lowerAsicFrequency()) {
+        Config::flush();
+        ESP_LOGW(TAG, "temp guard: chip %.1f C above %.1f C, %d MHz / %d mV -> %d MHz / %d mV (saved)", m_chipTempMax,
+                 limit, frequency, voltage, m_board->getAsicFrequency(), m_board->getAsicVoltageMillis());
+    } else {
+        ESP_LOGW(TAG, "temp guard: chip %.1f C above %.1f C, already at the lowest frequency %d MHz", m_chipTempMax, limit,
+                 frequency);
+    }
+}
+
+// Highest auto-optimizer step at or below the frequency, -1 if below all steps.
+int PowerManagementTask::autoOptimizeStepIndex(int mhz)
+{
+    const auto &steps = m_board->getAutoOptimizeSteps();
+    int idx = -1;
+    for (int i = 0; i < (int) steps.size() && i < AO_MAX_STEPS; i++) {
+        if (steps[i].mhz <= mhz) {
+            idx = i;
+        }
+    }
+    return idx;
+}
+
+void PowerManagementTask::autoOptimizeSet(uint16_t mhz, uint16_t mv)
+{
+    Config::setAsicFrequency(mhz);
+    Config::setAsicVoltage(mv);
+    m_board->loadSettings();
+    Config::flush();
+    m_ao.lastMhz = mhz;
+    m_ao.lastMv = mv;
+}
+
+void PowerManagementTask::autoOptimizeRestartWindow(uint64_t now, bool settle)
+{
+    m_ao.phaseStartUs = now;
+    m_ao.settleUntilUs = settle ? now + AO_SETTLE_US : now;
+    m_ao.samples = 0;
+    m_ao.hashSamples = 0;
+    m_ao.hashSum = 0;
+    m_ao.ioutMax = 0;
+    m_ao.tempMax = 0;
+    m_ao.vrMax = 0;
+}
+
+void PowerManagementTask::autoOptimizeBlock(int idx, uint64_t now, uint64_t forUs)
+{
+    if (idx >= 0 && idx < AO_MAX_STEPS) {
+        m_ao.blockedUntilUs[idx] = std::max(m_ao.blockedUntilUs[idx], now + forUs);
+    }
+}
+
+// OSM auto-optimizer (off by default, setting "autoopt"). Boards with measured
+// frequency/voltage steps (getAutoOptimizeSteps()) try the next step up when the
+// current, chip and regulator temperatures had headroom for 20 minutes, keep it
+// only if the chip hashrate really rose and the limits kept their distance, and
+// otherwise go back and leave that step alone for a few hours. Stepping down is
+// left to the current and temperature guards, which follow the same steps while
+// the optimizer is on.
+void PowerManagementTask::autoOptimize()
+{
+    const auto &steps = m_board->getAutoOptimizeSteps();
+    uint64_t now = esp_timer_get_time();
+
+    if (steps.empty() || !m_board->hasHashrateCounter() || !Config::isAutoOptimizeEnabled()) {
+        if (m_ao.active) {
+            ESP_LOGI(TAG, "auto-optimize: off, staying at %d MHz / %d mV", m_board->getAsicFrequency(),
+                     m_board->getAsicVoltageMillis());
+        }
+        m_ao.active = false;
+        snprintf(m_aoStatus, sizeof(m_aoStatus), "%s", steps.empty() ? "unsupported" : "off");
+        return;
+    }
+    if (m_shutdown || !m_board->isInitialized() || SYSTEM_MODULE.getBoardError() != Board::Error::NONE) {
+        snprintf(m_aoStatus, sizeof(m_aoStatus), "paused");
+        if (m_ao.active) {
+            autoOptimizeRestartWindow(now, true);
+        }
+        return;
+    }
+
+    uint16_t mhz = (uint16_t) m_board->getAsicFrequency();
+    uint16_t mv = (uint16_t) m_board->getAsicVoltageMillis();
+    int nsteps = std::min((int) steps.size(), AO_MAX_STEPS);
+
+    // just switched on or booted
+    if (!m_ao.active) {
+        m_ao = AutoOptimizeState();
+        m_ao.active = true;
+        m_ao.lastMhz = mhz;
+        m_ao.lastMv = mv;
+        uint16_t tripped = Config::getAutoOptimizeTripMhz();
+        if (tripped) {
+            for (int i = 0; i < nsteps; i++) {
+                if (steps[i].mhz == tripped) {
+                    autoOptimizeBlock(i, now, AO_BLOCK_TRIP_US);
+                }
+            }
+            Config::setAutoOptimizeTripMhz(0);
+            ESP_LOGW(TAG, "auto-optimize: regulator latched off at %u MHz before the restart, not trying it for 24 h",
+                     tripped);
+        }
+        ESP_LOGI(TAG, "auto-optimize: on at %u MHz / %u mV", mhz, mv);
+        autoOptimizeRestartWindow(now, true);
+        return;
+    }
+
+    // changed by a guard or by hand
+    if (mhz != m_ao.lastMhz || mv != m_ao.lastMv) {
+        if (mhz < m_ao.lastMhz) {
+            int left = autoOptimizeStepIndex(m_ao.lastMhz);
+            autoOptimizeBlock(left, now, m_ao.probing ? AO_BLOCK_FAILED_US : AO_BLOCK_GUARD_US);
+            ESP_LOGW(TAG, "auto-optimize: stepped down from %u MHz by a guard, not trying it for %d h", m_ao.lastMhz,
+                     m_ao.probing ? 6 : 2);
+        } else {
+            ESP_LOGI(TAG, "auto-optimize: setting changed to %u MHz / %u mV", mhz, mv);
+        }
+        m_ao.probing = false;
+        m_ao.lastMhz = mhz;
+        m_ao.lastMv = mv;
+        autoOptimizeRestartWindow(now, true);
+        return;
+    }
+
+    // collect
+    if (now >= m_ao.settleUntilUs) {
+        m_ao.samples++;
+        float ghs = HASHRATE_MONITOR.getHashrate();
+        if (ghs > 0.0f) {
+            m_ao.hashSamples++;
+            m_ao.hashSum += ghs;
+        }
+        m_ao.ioutMax = std::max(m_ao.ioutMax, m_lastIout);
+        m_ao.tempMax = std::max(m_ao.tempMax, m_chipTempMax);
+        m_ao.vrMax = std::max(m_ao.vrMax, m_vrTemp);
+    }
+
+    float guardA = m_board->getCurrentGuardA();
+    float guardC = tempGuardLimitC();
+    if (guardC <= 0.0f) {
+        guardC = (float) m_fanController.getOverheatTemp(0) - 2.0f;
+    }
+    bool filled = m_ao.samples > 0 && (float) m_ao.hashSamples >= AO_MIN_FILL * (float) m_ao.samples;
+    uint32_t minutes = (uint32_t) ((now - m_ao.phaseStartUs) / sec_to_us(60));
+
+    if (m_ao.probing) {
+        snprintf(m_aoStatus, sizeof(m_aoStatus), "trying %u/%u (%lu of %d min)", mhz, mv, (unsigned long) minutes,
+                 (int) (AO_PROBE_US / sec_to_us(60)));
+        if (now - m_ao.phaseStartUs < AO_PROBE_US) {
+            return;
+        }
+        if (!filled) {
+            // no reliable hashrate (pool outage?): measure again
+            autoOptimizeRestartWindow(now, false);
+            return;
+        }
+        float mean = (float) (m_ao.hashSum / m_ao.hashSamples);
+        float gain = (float) mhz / (float) m_ao.prevMhz - 1.0f;
+        float need = m_ao.baseline * (1.0f + 0.5f * gain);
+        bool currentOk = guardA <= 0.0f || m_ao.ioutMax <= guardA - AO_KEEP_CURRENT_MARGIN_A;
+        bool tempOk = m_ao.tempMax <= guardC - AO_KEEP_TEMP_MARGIN_C;
+        if (mean >= need && currentOk && tempOk) {
+            ESP_LOGI(TAG,
+                     "auto-optimize: keeping %u MHz / %u mV: %.0f GH/s (before %.0f), iout max %.2f A, chip max %.1f C",
+                     mhz, mv, mean, m_ao.baseline, m_ao.ioutMax, m_ao.tempMax);
+        } else {
+            autoOptimizeBlock(m_ao.probeIdx, now, AO_BLOCK_FAILED_US);
+            ESP_LOGW(TAG,
+                     "auto-optimize: back to %u MHz / %u mV: %.0f GH/s (needed %.0f), iout max %.2f A, chip max %.1f C"
+                     " - not trying %u MHz for 6 h",
+                     m_ao.prevMhz, m_ao.prevMv, mean, need, m_ao.ioutMax, m_ao.tempMax, mhz);
+            autoOptimizeSet(m_ao.prevMhz, m_ao.prevMv);
+        }
+        m_ao.probing = false;
+        autoOptimizeRestartWindow(now, true);
+        return;
+    }
+
+    int idx = autoOptimizeStepIndex(mhz);
+    int next = idx + 1;
+    if (next >= nsteps) {
+        snprintf(m_aoStatus, sizeof(m_aoStatus), "%u/%u: highest step", mhz, mv);
+        if (now - m_ao.phaseStartUs >= AO_STABLE_US) {
+            autoOptimizeRestartWindow(now, false);
+        }
+        return;
+    }
+    snprintf(m_aoStatus, sizeof(m_aoStatus), "%u/%u: watching (%lu of %d min)", mhz, mv, (unsigned long) minutes,
+             (int) (AO_STABLE_US / sec_to_us(60)));
+    if (now - m_ao.phaseStartUs < AO_STABLE_US) {
+        return;
+    }
+
+    bool room = filled && (guardA <= 0.0f || m_ao.ioutMax <= guardA - AO_UP_CURRENT_MARGIN_A) &&
+                m_ao.tempMax <= guardC - AO_UP_TEMP_MARGIN_C && m_ao.vrMax <= AO_UP_VR_MAX_C;
+    if (now < m_ao.blockedUntilUs[next] || !room) {
+        ESP_LOGI(TAG, "auto-optimize: staying at %u MHz / %u mV (%s; iout max %.2f A, chip max %.1f C, vr max %.1f C)", mhz,
+                 mv, now < m_ao.blockedUntilUs[next] ? "next step on hold" : (filled ? "no headroom" : "no hashrate"),
+                 m_ao.ioutMax, m_ao.tempMax, m_ao.vrMax);
+        autoOptimizeRestartWindow(now, false);
+        return;
+    }
+
+    m_ao.baseline = (float) (m_ao.hashSum / m_ao.hashSamples);
+    m_ao.prevMhz = mhz;
+    m_ao.prevMv = mv;
+    m_ao.probeIdx = next;
+    m_ao.probing = true;
+    ESP_LOGI(TAG, "auto-optimize: trying %u MHz / %u mV (now %.0f GH/s, iout max %.2f A, chip max %.1f C)",
+             steps[next].mhz, steps[next].mv, m_ao.baseline, m_ao.ioutMax, m_ao.tempMax);
+    autoOptimizeSet(steps[next].mhz, steps[next].mv);
+    autoOptimizeRestartWindow(now, true);
+}
 
 void PowerManagementTask::logChipTemps()
 {
@@ -290,6 +575,7 @@ void PowerManagementTask::readAndPublishPowerTelemetry()
         m_board->setVoltage(0.0);
     }
 
+    m_lastIout = iout;
     checkCurrentGuard(vout, iout);
 
     m_voltage = vin * 1000.0;
@@ -392,6 +678,10 @@ void PowerManagementTask::task()
 #endif
 
         influx_task_set_temperature(m_chipTempMax, m_vrTemp);
+
+        // OSM: step down before the overheat shutdown, then let the optimizer decide
+        checkTempGuard();
+        autoOptimize();
 
         // Run fan controller (reads RPM, drives fans, updates overheat flags)
         m_fanController.update(m_chipTempMax, m_vrTemp);

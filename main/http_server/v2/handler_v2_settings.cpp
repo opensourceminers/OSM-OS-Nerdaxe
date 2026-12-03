@@ -146,6 +146,11 @@ esp_err_t GET_V2_settings(httpd_req_t *req)
     doc["invertFanPolarity"] = board->isInvertFanPolarityEnabled() ? 1 : 0;
 #if defined(NERDAXE) || defined(NERDAXEGAMMA)
     doc["pidUseMax"]         = Config::isFanPidUseMax();
+
+    // --- OSM auto-optimizer ---
+    doc["autoOptimize"]          = Config::isAutoOptimizeEnabled();
+    doc["autoOptimizeSupported"] = !board->getAutoOptimizeSteps().empty();
+    doc["autoOptimizeStatus"]    = POWER_MANAGEMENT_MODULE.getAutoOptimizeStatus();
 #endif
 
     // --- network ---
@@ -256,6 +261,9 @@ esp_err_t PATCH_V2_settings(httpd_req_t *req)
         Config::setFanPolarity(doc["invertFanPolarity"].as<bool>());
     }
 #if defined(NERDAXE) || defined(NERDAXEGAMMA)
+    if (doc["autoOptimize"].is<bool>()) {   // OSM
+        Config::setAutoOptimizeEnabled(doc["autoOptimize"].as<bool>());
+    }
     if (doc["pidUseMax"].is<bool>()) {
         Config::setFanPidUseMax(doc["pidUseMax"].as<bool>());
     }

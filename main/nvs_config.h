@@ -76,6 +76,8 @@
 #define NVS_CONFIG_SWARM "swarmconfig"
 
 #define NVS_CONFIG_CAN_ENABLED "can_enabled"
+#define NVS_CONFIG_AUTO_OPTIMIZE "autoopt"   // OSM: auto-optimizer on/off (off by default)
+#define NVS_CONFIG_AUTO_OPTIMIZE_TRIP "autoopt_trip" // OSM: step the regulator latched off on (survives the restart)
 
 #define NVS_CONFIG_VR_FREQUENCY "vr_frequency"
 
@@ -305,6 +307,8 @@ namespace Config {
     inline bool isStratumFallbackTLS() { return cfgGetU16(NVS_CONFIG_STRATUM_FALLBACK_TLS, CONFIG_STRATUM_FALLBACK_TLS_VALUE) != 0; }
     inline bool isShowBlockFoundEnabled() { return cfgGetU16(NVS_CONFIG_SHOW_BLOCK_FOUND_ENABLE, CONFIG_SHOW_BLOCK_FOUND_ENABLE_VALUE) != 0; }
     inline bool isCanEnabled() { return cfgGetU16(NVS_CONFIG_CAN_ENABLED, 0) != 0; }
+    inline bool isAutoOptimizeEnabled() { return cfgGetU16(NVS_CONFIG_AUTO_OPTIMIZE, 0) != 0; }
+    inline uint16_t getAutoOptimizeTripMhz() { return cfgGetU16(NVS_CONFIG_AUTO_OPTIMIZE_TRIP, 0); }
 
     // Stratum V2
     inline uint16_t getStratumProtocol() { return cfgGetU16(NVS_CONFIG_STRATUM_PROTOCOL, 0); }
@@ -342,6 +346,8 @@ namespace Config {
     inline void setStratumFallbackTLS(bool value) { cfgSetU16(NVS_CONFIG_STRATUM_FALLBACK_TLS, value ? 1 : 0); }
     inline void setShowBlockFoundEnabled(bool value) { cfgSetU16(NVS_CONFIG_SHOW_BLOCK_FOUND_ENABLE, value ? 1 : 0); }
     inline void setCanEnabled(bool value) { cfgSetU16(NVS_CONFIG_CAN_ENABLED, value ? 1 : 0); }
+    inline void setAutoOptimizeEnabled(bool value) { cfgSetU16(NVS_CONFIG_AUTO_OPTIMIZE, value ? 1 : 0); }
+    inline void setAutoOptimizeTripMhz(uint16_t mhz) { cfgSetU16(NVS_CONFIG_AUTO_OPTIMIZE_TRIP, mhz); }
 
     // with board specific default values
     inline uint16_t getAsicFrequency(uint16_t d) { return cfgGetU16(NVS_CONFIG_ASIC_FREQ, d); }

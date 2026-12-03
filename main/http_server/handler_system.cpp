@@ -403,6 +403,9 @@ esp_err_t GET_system_info(httpd_req_t *req)
     doc["autoscreenoff"]      = Config::isAutoScreenOffEnabled() ? 1 : 0;
     doc["invertfanpolarity"]  = board->isInvertFanPolarityEnabled() ? 1 : 0;
     doc["autofanspeed"]       = board->getFanMode(0);
+    doc["autoOptimize"]       = Config::isAutoOptimizeEnabled();          // OSM
+    doc["autoOptimizeSupported"] = !board->getAutoOptimizeSteps().empty();
+    doc["autoOptimizeStatus"] = POWER_MANAGEMENT_MODULE.getAutoOptimizeStatus();
     doc["stratum_keep"]       = Config::isStratumKeepaliveEnabled() ? 1 : 0;
 #ifdef VR_FREQUENCY_ENABLED
     doc["vrFrequency"]        = board->getVrFrequency();
@@ -512,6 +515,9 @@ esp_err_t PATCH_update_settings(httpd_req_t *req)
     }
     if (doc["invertfanpolarity"].is<bool>()) {
         Config::setFanPolarity(doc["invertfanpolarity"].as<bool>());
+    }
+    if (doc["autoOptimize"].is<bool>()) {   // OSM
+        Config::setAutoOptimizeEnabled(doc["autoOptimize"].as<bool>());
     }
     if (doc["autofanspeed"].is<uint16_t>()) {
         Config::setTempControlMode(doc["autofanspeed"].as<uint16_t>());

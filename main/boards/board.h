@@ -199,6 +199,25 @@ public:
         return 0;
     }
 
+    // OSM: the temperature guard steps the frequency down when the chip gets this
+    // close to the overheat shutdown (0 = guard off).
+    virtual float getTempGuardMarginC()
+    {
+        return 0.0f;
+    }
+
+    // OSM: measured frequency/voltage steps the auto-optimizer may move between,
+    // lowest first. Empty = the board does not support auto-optimizing.
+    struct TuneStep {
+        uint16_t mhz;
+        uint16_t mv;
+    };
+    virtual const std::vector<TuneStep> &getAutoOptimizeSteps()
+    {
+        static const std::vector<TuneStep> none;
+        return none;
+    }
+
     virtual bool selfTest();
 
     Theme *getTheme()

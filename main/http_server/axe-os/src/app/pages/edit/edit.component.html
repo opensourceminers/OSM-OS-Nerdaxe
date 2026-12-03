@@ -330,6 +330,14 @@
                 </div>
             </nb-card-header>
             <nb-card-body>
+                <div class="form-row" *ngIf="autoOptimizeSupported">
+                    <label class="form-label">{{ 'SETTINGS.AUTO_OPTIMIZE' | translate }}:</label>
+                    <div class="form-control-wrapper">
+                        <nb-checkbox formControlName="autoOptimize">{{ 'SETTINGS.AUTO_OPTIMIZE_ENABLE' | translate }}</nb-checkbox><br />
+                        <small>{{ 'SETTINGS.AUTO_OPTIMIZE_HINT' | translate }}</small>
+                        <small *ngIf="form.controls['autoOptimize'].value && autoOptimizeStatus"><br />{{ 'SETTINGS.AUTO_OPTIMIZE_STATUS' | translate }}: {{ autoOptimizeStatus }}</small>
+                    </div>
+                </div>
                 <ng-container *ngIf="supportLevel === 0">
                     <div class="form-row">
                         <label for="frequency" class="form-label">{{ 'SETTINGS.FREQUENCY' | translate }}:</label>
