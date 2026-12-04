@@ -146,12 +146,14 @@ esp_err_t GET_V2_settings(httpd_req_t *req)
     doc["invertFanPolarity"] = board->isInvertFanPolarityEnabled() ? 1 : 0;
 #if defined(NERDAXE) || defined(NERDAXEGAMMA)
     doc["pidUseMax"]         = Config::isFanPidUseMax();
+#endif
 
-    // --- OSM auto-optimizer ---
+    // --- OSM auto-optimizer (all boards; the UI shows the switch only if supported) ---
+    // Must stay outside the NERDAXE/NERDAXEGAMMA block above: the Gaia builds define
+    // neither, and the settings page reads autoOptimizeSupported from here.
     doc["autoOptimize"]          = Config::isAutoOptimizeEnabled();
     doc["autoOptimizeSupported"] = !board->getAutoOptimizeSteps().empty();
     doc["autoOptimizeStatus"]    = POWER_MANAGEMENT_MODULE.getAutoOptimizeStatus();
-#endif
 
     // --- network ---
     {
