@@ -8,7 +8,13 @@
   "general": {
     "hostname": "OSM-Miner",
     "wifi_ssid": "IOT",
+    "_wifi_password_comment": [
+      "Das WLAN-Passwort steht nicht im Quellcode. Im Repo bleibt wifi_password leer.",
+      "Der Build-Workflow setzt es beim Bauen aus dem Repo-Secret OSM_WIFI_PASSWORD ein",
+      "('tools/osm_settings.py --apply --secrets'). Fehlt das Secret, bricht der Build ab."
+    ],
     "wifi_password": "",
+    "wifi_password_secret": "OSM_WIFI_PASSWORD",
     "fan_mode": "pid",
     "fan_target_temp": 60,
     "overheat_temp": 70,

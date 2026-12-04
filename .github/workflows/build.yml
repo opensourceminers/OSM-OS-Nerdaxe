@@ -83,6 +83,13 @@ jobs:
     - name: Check OSM settings
       run: python3 tools/osm_settings.py --check
 
+    # WLAN-Passwort steht nicht im Quellcode, sondern im Repo-Secret OSM_WIFI_PASSWORD.
+    # Fehlt es, bricht der Build ab, damit kein Image ohne WLAN veroeffentlicht wird.
+    - name: WLAN-Passwort aus Repo-Secret einsetzen
+      env:
+        OSM_WIFI_PASSWORD: ${{ secrets.OSM_WIFI_PASSWORD }}
+      run: python3 tools/osm_settings.py --apply --secrets
+
     # Started from a tag ("Use workflow from" -> Tags), the tag is the version and
     # the release target. Started from a branch, the newest tag reachable from the
     # built commit is used (with several tags on one commit, git picks one itself).

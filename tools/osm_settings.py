@@ -15,10 +15,19 @@ die drei Stellen, an denen diese Firmware ihre Vorgaben haelt:
 
   python3 tools/osm_settings.py --apply    # nach jedem Upstream-Rebase
   python3 tools/osm_settings.py --check    # laeuft in der CI vor jedem Release
+
+Das WLAN-Passwort steht nicht im Quellcode: Im Repo bleibt es leer. Der
+Build-Workflow setzt es kurz vor dem Bauen aus dem Repo-Secret ein:
+
+  OSM_WIFI_PASSWORD=... python3 tools/osm_settings.py --apply --secrets
+
+Fehlt das Secret, bricht der Lauf ab, damit kein Image ohne WLAN-Passwort
+veroeffentlicht wird. Ausgaben zeigen das Passwort nie im Klartext.
 """
 
 import argparse
 import json
+import os
 import pathlib
 import re
 import sys
@@ -30,7 +39,32 @@ SDKCONFIG = ROOT / "sdkconfig.defaults"
 BOARDS = ROOT / "main" / "boards"
 
 
-def kconfig_targets(g):
+# Werte, die in Ausgaben nicht im Klartext erscheinen duerfen
+_SECRETS = []
+
+
+def mask(text):
+    for value in _SECRETS:
+        text = text.replace(value, "<Secret>")
+    return text
+
+
+def wifi_password(g, use_secrets):
+    """Im Repo leer; mit --secrets aus der Umgebungsvariablen (Repo-Secret der CI)."""
+    if not use_secrets:
+        return g["wifi_password"]
+    name = g["wifi_password_secret"]
+    value = os.environ.get(name, "")
+    if not value:
+        sys.exit(f"Fehler: {name} ist leer oder nicht gesetzt - ohne WLAN-Passwort wird kein Image gebaut.")
+    if any(c in value for c in '"\\\n'):
+        sys.exit(f"Fehler: {name} enthaelt Anfuehrungszeichen, Backslash oder Zeilenumbruch - "
+                 "das vertraegt Kconfig nicht.")
+    _SECRETS.append(value)
+    return value
+
+
+def kconfig_targets(g, use_secrets=False):
     return {
         "STRATUM_URL": f'"{g["pool"]["url"]}"',
         "STRATUM_PORT": str(g["pool"]["port"]),
@@ -41,17 +75,17 @@ def kconfig_targets(g):
         "STRATUM_FALLBACK_USER": f'"{g["backup_pool"]["user"]}"',
         "STRATUM_FALLBACK_PW": f'"{g["backup_pool"]["password"]}"',
         "ESP_WIFI_SSID": f'"{g["wifi_ssid"]}"',
-        "ESP_WIFI_PASSWORD": f'"{g["wifi_password"]}"',
+        "ESP_WIFI_PASSWORD": f'"{wifi_password(g, use_secrets)}"',
         "OVERHEAT_TEMP": str(g["overheat_temp"]),
     }
 
 
-def patch_kconfig(cfg, apply_changes):
+def patch_kconfig(cfg, apply_changes, use_secrets=False):
     g = cfg["general"]
     text = KCONFIG.read_text(encoding="utf-8")
     drift = []
 
-    for name, want in kconfig_targets(g).items():
+    for name, want in kconfig_targets(g, use_secrets).items():
         pattern = re.compile(
             r"(config %s\b(?:(?!\n\s*config\s).)*?\n\s*default\s+)(\S+)" % re.escape(name), re.S
         )
@@ -144,20 +178,26 @@ def main():
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--apply", action="store_true", help="Werte in die Firmware-Dateien schreiben")
     mode.add_argument("--check", action="store_true", help="nur pruefen, Abweichung = Exit-Code 1")
+    ap.add_argument("--secrets", action="store_true",
+                    help="WLAN-Passwort aus der Umgebungsvariablen (Repo-Secret) einsetzen - nur fuer Release-Builds")
     args = ap.parse_args()
 
     cfg = json.loads(SETTINGS.read_text(encoding="utf-8"))
     total = 0
+    # Ist das Secret gesetzt, nie im Klartext ausgeben - auch nicht als alter Wert beim Pruefen.
+    env_secret = os.environ.get(cfg["general"].get("wifi_password_secret", ""), "")
+    if env_secret:
+        _SECRETS.append(env_secret)
 
     for label, drift in [
-        (KCONFIG.relative_to(ROOT).as_posix(), patch_kconfig(cfg, args.apply)),
+        (KCONFIG.relative_to(ROOT).as_posix(), patch_kconfig(cfg, args.apply, args.secrets)),
         (SDKCONFIG.relative_to(ROOT).as_posix(), patch_sdkconfig(cfg, args.apply)),
     ]:
         if drift:
             total += len(drift)
             print(f"{label}:")
             for d in drift:
-                print(f"    {d}")
+                print(f"    {mask(d)}")
 
     for name, dev in cfg["devices"].items():
         drift = patch_board(name, dev, args.apply)
@@ -165,7 +205,7 @@ def main():
             total += len(drift)
             print(f"main/boards/{name}.cpp:")
             for d in drift:
-                print(f"    {d}")
+                print(f"    {mask(d)}")
 
     if not total:
         print("OSM-Einstellungen: alles wie in osm-settings.json.")
