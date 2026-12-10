@@ -137,6 +137,8 @@ void TPS546_print_status(void);
 class TPS546 : public BuckConverter {
   public:
     explicit TPS546(uint16_t voltage_domains = 2);
+    // board specific regulator configuration (e.g. Nexus S1: 12 V input, 0.25 scale)
+    TPS546(uint16_t voltage_domains, const TPS546_CONFIG &config);
 
     bool init(int num_phases, int imax, float ifault) override;
     void clear_faults() override;

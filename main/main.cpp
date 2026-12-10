@@ -25,6 +25,7 @@
 #include "boards/nerdqx.h"
 #include "boards/q1370.h"
 #include "boards/q1373.h"
+#include "boards/nexuss1.h"
 #include "create_jobs_task.h"
 #include "discord.h"
 #include "global_state.h"
@@ -300,6 +301,9 @@ extern "C" void app_main(void)
 #endif
 #ifdef Q1373
     Board *board = new Q1373B();
+#endif
+#ifdef NEXUSS1
+    Board *board = new NexusS1();
 #endif
 
     // initialize everything non-asic-specific like

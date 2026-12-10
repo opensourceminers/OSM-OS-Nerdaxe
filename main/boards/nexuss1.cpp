@@ -1,0 +1,239 @@
+#include <algorithm>
+
+#include "driver/gpio.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include "nexuss1.h"
+#include "nvs_config.h"
+#include "serial.h"
+#include "../displays/displayDriver.h"
+#include "drivers/EMC2302.h"
+#include "drivers/TMP1075.h"
+#include "drivers/i2c_master.h"
+#include "drivers/rev7/TPS546.h"
+
+static const char *TAG = "nexus_s1";
+
+#define NEXUS_ASIC_RST_PIN GPIO_NUM_1 // 0 = ASICs in reset
+#define NEXUS_LDO_EN_PIN GPIO_NUM_21  // 1 = LDOs on
+
+// on-board W5500 on SPI2, interrupt on GPIO2, reset by RC
+static const EthPins kNexusEthPins = {.sclk = GPIO_NUM_12, .mosi = GPIO_NUM_11, .miso = GPIO_NUM_13,
+                                      .cs = GPIO_NUM_10, .rst = GPIO_NUM_NC, .irq = GPIO_NUM_2};
+
+// TPS546 as configured by the vendor firmware (boot log): dual phase, 650 kHz, 12 V input,
+// 0.25 V/V loop scale, output 1.8-2.6 V for the two chips in series, 90/100 A
+static Rev7TPS546::TPS546_CONFIG nexusTpsConfig()
+{
+    Rev7TPS546::TPS546_CONFIG c = Rev7TPS546::TPS546_create_dual_config();
+    c.vin_on = 10.5f;
+    c.vin_off = 10.0f;
+    c.vin_uv_warn_limit = 10.5f;
+    c.vin_ov_fault_limit = 14.0f;
+    c.scale_loop = 0.25f;
+    c.vout_min = 1.8f;
+    c.vout_max = 2.6f;
+    c.vout_command = 2.35f;
+    c.iout_oc_warn_limit = 90.0f;
+    c.iout_oc_fault_limit = 100.0f;
+    c.compensation_config[0] = 0x22;
+    c.compensation_config[1] = 0x18;
+    c.compensation_config[2] = 0xc2;
+    c.compensation_config[3] = 0x1d;
+    c.compensation_config[4] = 0x06;
+    return c;
+}
+
+NexusS1::NexusS1() : NerdQaxePlus()
+{
+    m_deviceModel = "NexusS1";
+    m_miningAgent = m_deviceModel;
+    m_version = 1010; // board version reported by the vendor firmware
+    m_asicModel = "BM1373";
+    m_asicCount = 2;
+    m_numPhases = 2;
+    m_imax = 90;
+    m_ifault = 100.0f;
+
+    // voltages per chip (the regulator outputs twice the value): vendor range 1800-2600 mV total
+    m_asicJobIntervalMs = 500;
+    m_asicFrequencies = {400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 875, 900};
+    m_asicVoltages = {900, 925, 950, 975, 1000, 1025, 1050, 1075, 1100, 1125, 1150, 1175, 1200, 1225, 1250, 1275, 1300};
+    m_defaultAsicFrequency = m_asicFrequency = 800;
+    m_defaultAsicVoltageMillis = m_asicVoltageMillis = 1175;
+    m_absMaxAsicFrequency = 900;
+    m_absMinAsicVoltageMillis = 900;
+    m_absMaxAsicVoltageMillis = 1300;
+    m_initVoltageMillis = 1175;
+
+    m_maxPin = 240.0f;
+    m_minPin = 60.0f;
+    m_maxVin = 13.0f;
+    m_minVin = 11.0f;
+    m_minCurrentA = 0.0f;
+    m_maxCurrentA = 22.0f;
+
+    m_numFans = 2;
+    m_fanLabels[0] = "Fan 1";
+    m_fanLabels[1] = "Fan 2";
+    m_pidSettings[0].targetTemp = 60;
+    m_pidSettings[1].targetTemp = 65; // regulator
+    m_fanMode[0] = 2;                 // PID
+
+    m_asicMaxDifficulty = 2048;
+    m_asicMinDifficulty = 512;
+    m_asicMinDifficultyDualPool = 256;
+
+#ifdef NEXUSS1
+    m_theme = new ThemeGeneric();
+#endif
+    m_swarmColorName = "#e700d8";
+
+    m_asics = new BM1373();
+    m_hasHashCounter = true;
+    m_vrFrequency = m_defaultVrFrequency = m_asics->getDefaultVrFrequency();
+
+    delete m_tps;
+    m_tps = new Rev7TPS546::TPS546(2, nexusTpsConfig());
+    m_vr_maxTemp = TPS546_THROTTLE_TEMP;
+
+    // The vendor firmware stores the regulator output for both chips (e.g. 2350 mV), this
+    // firmware the voltage per chip. Board::loadSettings() would clamp 2350 to the per-chip
+    // maximum of 1300 mV = 2.6 V on the regulator, so convert it before the settings are loaded.
+    uint16_t stored = Config::getAsicVoltage(0);
+    if (stored > 1600) {
+        uint16_t per_chip = std::clamp<uint16_t>(stored / 2, m_absMinAsicVoltageMillis, m_absMaxAsicVoltageMillis);
+        ESP_LOGW(TAG, "stored voltage %u mV is for both chips, using %u mV per chip", stored, per_chip);
+        Config::setAsicVoltage(per_chip);
+    }
+}
+
+const EthPins *NexusS1::getEthPins()
+{
+    return &kNexusEthPins;
+}
+
+bool NexusS1::initBoard()
+{
+    Board::initBoard();
+
+    SERIAL_init();
+
+    if (i2c_master_init() != ESP_OK) {
+        ESP_LOGE(TAG, "I2C initializing failed");
+        return false;
+    }
+
+    m_numTempSensors = detectNumTempSensors();
+    ESP_LOGI(TAG, "found %d ASIC temp measuring sensors", m_numTempSensors);
+
+    EMC2302_init(m_fanInvertPolarity);
+    setFanSpeed(m_fanPerc);
+
+    // power stays off until initAsics(): LDOs off, ASICs in reset
+    gpio_reset_pin(NEXUS_LDO_EN_PIN);
+    gpio_set_direction(NEXUS_LDO_EN_PIN, GPIO_MODE_OUTPUT);
+    gpio_set_level(NEXUS_LDO_EN_PIN, 0);
+
+    gpio_reset_pin(NEXUS_ASIC_RST_PIN);
+    gpio_set_direction(NEXUS_ASIC_RST_PIN, GPIO_MODE_OUTPUT);
+    gpio_set_level(NEXUS_ASIC_RST_PIN, 0);
+
+    return true;
+}
+
+// same sequence as the vendor firmware and the NerdQAxe++ rev7
+bool NexusS1::initAsics()
+{
+    setVoltage(0.0f);
+    LDO_disable();
+    setAsicReset(false);
+    vTaskDelay(pdMS_TO_TICKS(250));
+
+    LDO_enable();
+    vTaskDelay(pdMS_TO_TICKS(100));
+
+    if (!m_tps->init(m_numPhases, m_imax, m_ifault)) {
+        ESP_LOGE(TAG, "error initializing buck regulator");
+        return false;
+    }
+
+    const float init_voltage = static_cast<float>(std::max(m_initVoltageMillis, m_asicVoltageMillis)) / 1000.0f;
+    if (!setVoltage(init_voltage)) {
+        ESP_LOGE(TAG, "failed to set init voltage");
+        return false;
+    }
+    vTaskDelay(pdMS_TO_TICKS(500));
+    m_isBuckInitialized = true;
+
+    setAsicReset(true);
+    vTaskDelay(pdMS_TO_TICKS(250));
+
+    SERIAL_clear_buffer();
+    m_chipsDetected = m_asics->init(m_asicFrequency, m_asicCount, m_asicMaxDifficulty, m_vrFrequency);
+    if (!m_chipsDetected) {
+        ESP_LOGE(TAG, "error initializing asics!");
+        return false;
+    }
+
+    int maxBaud = m_asics->setMaxBaud();
+    vTaskDelay(pdMS_TO_TICKS(500));
+    SERIAL_set_baud(maxBaud);
+    SERIAL_clear_buffer();
+    vTaskDelay(pdMS_TO_TICKS(500));
+
+    if (!setVoltage(static_cast<float>(m_asicVoltageMillis) / 1000.0f)) {
+        ESP_LOGE(TAG, "failed to set final voltage");
+        return false;
+    }
+
+    m_isInitialized = true;
+    return true;
+}
+
+bool NexusS1::setVoltage(float core_voltage)
+{
+    if (!validateVoltage(core_voltage)) {
+        return false;
+    }
+    if (core_voltage == 0.0f) {
+        ESP_LOGW(TAG, "Disable ASIC voltage");
+        return m_tps->disable_vout();
+    }
+    ESP_LOGI(TAG, "Set ASIC voltage = %.3fV per chip", core_voltage);
+    return m_tps->set_vout(core_voltage);
+}
+
+void NexusS1::requestChipTemps()
+{
+    // the ASIC temperature comes from the TMP1075 next to the chips
+}
+
+float NexusS1::getVRTemp()
+{
+    float t = TMP1075_read_temperature(1);
+    return t ? t : m_tps->get_temperature();
+}
+
+void NexusS1::LDO_enable()
+{
+    ESP_LOGI(TAG, "Enabled LDOs");
+    gpio_set_level(NEXUS_LDO_EN_PIN, 1);
+}
+
+void NexusS1::LDO_disable()
+{
+    ESP_LOGI(TAG, "Disable LDOs");
+    gpio_set_level(NEXUS_LDO_EN_PIN, 0);
+}
+
+// the TPS546 is switched by PMBus OPERATION (ON_OFF_CONFIG 0x18), there is no enable GPIO
+void NexusS1::VREG_enable() {}
+void NexusS1::VREG_disable() {}
+
+void NexusS1::setAsicReset(bool state)
+{
+    gpio_set_level(NEXUS_ASIC_RST_PIN, state ? 1 : 0);
+}

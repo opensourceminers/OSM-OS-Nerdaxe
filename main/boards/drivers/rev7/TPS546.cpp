@@ -1051,6 +1051,12 @@ TPS546::TPS546(uint16_t voltage_domains)
     m_voltageDomains = voltage_domains;
 }
 
+TPS546::TPS546(uint16_t voltage_domains, const TPS546_CONFIG &config)
+{
+    m_config = config;
+    m_voltageDomains = voltage_domains;
+}
+
 bool TPS546::init(int num_phases, int imax, float ifault)
 {
     (void) num_phases;
