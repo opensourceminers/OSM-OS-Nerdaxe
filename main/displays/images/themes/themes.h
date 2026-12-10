@@ -143,6 +143,15 @@ LV_IMG_DECLARE(ui_img_NerdOctaxePlus_settingsscreen_png);
 LV_IMG_DECLARE(ui_img_NerdOctaxePlus_splashscreen2_png);
 LV_IMG_DECLARE(ui_img_NerdOctaxePlus_globalStats_png);
 
+// image files for theme OSM (Open Source Miners, made from Generic: Converter Tool/make_osm_theme.py)
+LV_IMG_DECLARE(ui_img_OSM_initscreen2_png);
+LV_IMG_DECLARE(ui_img_OSM_miningscreen2_png);
+LV_IMG_DECLARE(ui_img_OSM_portalscreen_png);
+LV_IMG_DECLARE(ui_img_OSM_btcscreen_png);
+LV_IMG_DECLARE(ui_img_OSM_settingsscreen_png);
+LV_IMG_DECLARE(ui_img_OSM_splashscreen2_png);
+LV_IMG_DECLARE(ui_img_OSM_globalStats_png);
+
 // image files for theme Generic
 LV_IMG_DECLARE(ui_img_Generic_initscreen2_png);
 LV_IMG_DECLARE(ui_img_Generic_miningscreen2_png);
@@ -285,6 +294,20 @@ public:
         setSettingsscreen(&ui_img_NerdOctaxePlus_settingsscreen_png);
         setSplashscreen2(&ui_img_NerdOctaxePlus_splashscreen2_png);
         setGlobalstats(&ui_img_NerdOctaxePlus_globalStats_png);
+    }
+};
+
+// class  for theme OSM
+class ThemeOSM : public Theme {
+public:
+    ThemeOSM() {
+        setInitscreen2(&ui_img_OSM_initscreen2_png);
+        setMiningscreen2(&ui_img_OSM_miningscreen2_png);
+        setPortalscreen(&ui_img_OSM_portalscreen_png);
+        setBtcscreen(&ui_img_OSM_btcscreen_png);
+        setSettingsscreen(&ui_img_OSM_settingsscreen_png);
+        setSplashscreen2(&ui_img_OSM_splashscreen2_png);
+        setGlobalstats(&ui_img_OSM_globalStats_png);
     }
 };
 

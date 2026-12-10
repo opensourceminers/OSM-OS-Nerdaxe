@@ -87,7 +87,7 @@ NexusS1::NexusS1() : NerdQaxePlus()
     m_asicMinDifficultyDualPool = 256;
 
 #ifdef NEXUSS1
-    m_theme = new ThemeGeneric();
+    m_theme = new ThemeOSM(); // OSM display theme instead of the device name on the generic one
 #endif
     m_swarmColorName = "#e700d8";
 
