@@ -115,6 +115,15 @@ bool UI::isGenericTheme() const
 
 void UI::addInitScreenOverlays()
 {
+    if (isOsmTheme()) {
+        // device name under the logo
+        lv_obj_t *lbDevice = lv_label_create(ui_Splash1);
+        lv_label_set_text(lbDevice, m_board->getDeviceModel());
+        lv_obj_set_style_text_color(lbDevice, lv_color_hex(0x8B949E), LV_PART_MAIN);
+        lv_obj_set_style_text_font(lbDevice, &ui_font_OpenSansBold14, LV_PART_MAIN);
+        lv_obj_align(lbDevice, LV_ALIGN_TOP_MID, 0, 112);
+        return;
+    }
     if (!isGenericTheme()) return;
 
     // Device name centered
@@ -171,6 +180,62 @@ void UI::applyOsmMiningLayout()
     }
 }
 
+// OSM theme: values of the other screens (backgrounds from Converter Tool/make_osm_theme.py)
+void UI::applyOsmScreenLayouts()
+{
+    if (!isOsmTheme()) return;
+
+    const lv_color_t white = lv_color_hex(0xE6EDF3);
+    const lv_color_t gray = lv_color_hex(0x8B949E);
+    const lv_color_t orange = lv_color_hex(0xF7931A);
+    auto place = [](lv_obj_t *o, lv_align_t align, int x, int y, const lv_font_t *font, lv_color_t color) {
+        if (!o) return;
+        lv_obj_set_align(o, align);
+        lv_obj_set_pos(o, x, y);
+        lv_obj_set_style_text_font(o, font, LV_PART_MAIN | LV_STATE_DEFAULT);
+        lv_obj_set_style_text_color(o, color, LV_PART_MAIN | LV_STATE_DEFAULT);
+    };
+    // right edge at x: TOP_RIGHT offset
+    auto right = [](int x) { return -(320 - x); };
+
+    // loading screen: status line in the left card
+    place(ui_lbConnect, LV_ALIGN_TOP_LEFT, 14, 100, &ui_font_OpenSansBold13, white);
+
+    // WiFi portal: network name of the access point
+    place(ui_lbSSID, LV_ALIGN_TOP_LEFT, 14, 136, &ui_font_OpenSansBold14, orange);
+
+    // settings: left vcore / frequency / fan / best diff, right pool, port, hashrate, shares
+    place(ui_lbIPSet, LV_ALIGN_TOP_MID, 0, 5, &lv_font_montserrat_10, gray);
+    place(ui_lbVcoreSet, LV_ALIGN_TOP_LEFT, 12, 41, &ui_font_OpenSansBold14, white);
+    place(ui_lbFreqSet, LV_ALIGN_TOP_LEFT, 12, 75, &ui_font_OpenSansBold14, white);
+    place(ui_lbFanSet, LV_ALIGN_TOP_LEFT, 12, 109, &ui_font_OpenSansBold14, white);
+    place(ui_lbBestDifficultySet, LV_ALIGN_TOP_LEFT, 12, 143, &ui_font_OpenSansBold14, white);
+    place(ui_lbPoolNr, LV_ALIGN_TOP_LEFT, 156, 30, &lv_font_montserrat_10, orange);
+    place(ui_lbPoolSet, LV_ALIGN_TOP_LEFT, 130, 41, &ui_font_OpenSansBold13, white);
+    if (ui_lbPoolSet) {
+        lv_obj_set_width(ui_lbPoolSet, 178);
+        lv_label_set_long_mode(ui_lbPoolSet, LV_LABEL_LONG_DOT);
+    }
+    place(ui_lbPortSet, LV_ALIGN_TOP_LEFT, 130, 72, &ui_font_OpenSansBold13, white);
+    place(ui_lbHashrateSet, LV_ALIGN_TOP_RIGHT, right(202), 111, &ui_font_OpenSansBold24, orange);
+    place(ui_lbShares, LV_ALIGN_TOP_RIGHT, right(308), 118, &ui_font_OpenSansBold14, white);
+
+    // bitcoin: price, hashrate (TH/s), chip temperature
+    place(ui_lblBTCPrice, LV_ALIGN_TOP_LEFT, 12, 58, &ui_font_OpenSansBold45, white);
+    place(ui_lblHashPrice, LV_ALIGN_TOP_RIGHT, right(308), 45, &ui_font_OpenSansBold24, orange);
+    place(ui_lblTempPrice, LV_ALIGN_TOP_RIGHT, right(308), 117, &ui_font_OpenSansBold24, white);
+
+    // network: difficulty, network hashrate, block height, halving, fees
+    place(ui_lblDifficulty, LV_ALIGN_TOP_RIGHT, right(150), 38, &ui_font_OpenSansBold24, white);
+    place(ui_lblGlobalHash, LV_ALIGN_TOP_RIGHT, right(308), 38, &ui_font_OpenSansBold24, orange);
+    place(ui_lblBlock, LV_ALIGN_TOP_RIGHT, right(150), 87, &ui_font_OpenSansBold24, white);
+    place(ui_lblBlocksToHalving, LV_ALIGN_TOP_LEFT, 170, 87, &ui_font_OpenSansBold24, white);
+    place(ui_lblHalvingPercent, LV_ALIGN_TOP_RIGHT, right(308), 95, &ui_font_OpenSansBold14, orange);
+    place(ui_lbllowFee, LV_ALIGN_TOP_LEFT, 120, 140, &ui_font_OpenSansBold14, white);
+    place(ui_lblmedFee, LV_ALIGN_TOP_LEFT, 190, 140, &ui_font_OpenSansBold14, white);
+    place(ui_lblhighFee, LV_ALIGN_TOP_LEFT, 260, 140, &ui_font_OpenSansBold14, white);
+}
+
 void UI::addMiningScreenOverlays()
 {
     if (!isGenericTheme()) return;
@@ -186,7 +251,12 @@ void UI::addMiningScreenOverlays()
 void UI::addSplash2Overlays()
 {
     if (isOsmTheme()) {
-        // OSM: donation page of Open Source Miners (as in Lightning Mate), logo is part of the image
+        // OSM: device name in the top bar, donation page of Open Source Miners (as in Lightning Mate)
+        lv_obj_t *lbDevice = lv_label_create(ui_Splash2);
+        lv_label_set_text(lbDevice, m_board->getDeviceModel());
+        lv_obj_set_style_text_color(lbDevice, lv_color_hex(0xE6EDF3), LV_PART_MAIN);
+        lv_obj_set_style_text_font(lbDevice, &ui_font_OpenSansBold13, LV_PART_MAIN);
+        lv_obj_align(lbDevice, LV_ALIGN_TOP_LEFT, 24, 3);
         addDonationQr(ui_Splash2, OSM_DONATE_URL, true);
         return;
     }
@@ -238,7 +308,11 @@ void UI::addDonationQr(lv_obj_t *screen, const char *text, bool ecc_low)
 
     lv_obj_t *canvas = lv_canvas_create(screen);
     lv_canvas_set_buffer(canvas, m_splash_qr_buf, img, img, LV_IMG_CF_TRUE_COLOR);
-    lv_obj_align(canvas, LV_ALIGN_RIGHT_MID, ecc_low ? -22 : -24, 30);
+    if (ecc_low) {
+        lv_obj_align(canvas, LV_ALIGN_TOP_LEFT, 230, 46); // OSM: white box of the donation card
+    } else {
+        lv_obj_align(canvas, LV_ALIGN_RIGHT_MID, -24, 30);
+    }
 
     // White background
     lv_draw_rect_dsc_t bg;
@@ -1007,6 +1081,7 @@ void UI::init(Board* board, DisplayDriver *display)
     settingsScreenInit();
     bTCScreenInit();
     globalStatsScreenInit();
+    applyOsmScreenLayouts();
     // ui_LogScreen_init();
 
     lv_disp_load_scr(ui_Splash1);

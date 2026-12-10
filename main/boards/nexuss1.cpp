@@ -103,9 +103,28 @@ NexusS1::NexusS1() : NerdQaxePlus()
     // The vendor firmware stores the regulator output for both chips (e.g. 2350 mV), this
     // firmware the voltage per chip. Board::loadSettings() would clamp 2350 to the per-chip
     // maximum of 1300 mV = 2.6 V on the regulator, so convert it before the settings are loaded.
-    // hostname OSM-S1 instead of the vendor's "nexus" (or the generic default)
+    // First start after the vendor firmware (hostname "nexus"): its pool (with the vendor's
+    // address), fan, PID and protection values are replaced by the OSM defaults; WiFi, best
+    // difficulty and the voltage (converted below) stay. Hostname OSM-S1.
     char *host = Config::getHostname();
-    if (host && (!strcmp(host, "nexus") || !strcmp(host, CONFIG_LWIP_LOCAL_HOSTNAME))) {
+    bool vendor = host && !strcmp(host, "nexus");
+    if (vendor) {
+        static const char *const vendor_keys[] = {
+            NVS_CONFIG_STRATUM_URL, NVS_CONFIG_STRATUM_PORT, NVS_CONFIG_STRATUM_USER, NVS_CONFIG_STRATUM_PASS,
+            NVS_CONFIG_STRATUM_ENONCE_SUB, NVS_CONFIG_STRATUM_TLS, NVS_CONFIG_STRATUM_FALLBACK_URL,
+            NVS_CONFIG_STRATUM_FALLBACK_PORT, NVS_CONFIG_STRATUM_FALLBACK_USER, NVS_CONFIG_STRATUM_FALLBACK_PASS,
+            NVS_CONFIG_STRATUM_FALLBACK_ENONCE_SUB, NVS_CONFIG_STRATUM_FALLBACK_TLS, NVS_CONFIG_STRATUM_DIFFICULTY,
+            NVS_CONFIG_AUTO_FAN_SPEED, NVS_CONFIG_FAN_SPEED, NVS_CONFIG_OVERHEAT_TEMP, NVS_CONFIG_PID_TARGET_TEMP,
+            NVS_CONFIG_PID_P, NVS_CONFIG_PID_I, NVS_CONFIG_PID_D, NVS_CONFIG_FAN1_SPEED, NVS_CONFIG_FAN1_MODE,
+            NVS_CONFIG_FAN1_PID_TEMP, NVS_CONFIG_FAN1_PID_P, NVS_CONFIG_FAN1_PID_I, NVS_CONFIG_FAN1_PID_D,
+            NVS_CONFIG_FAN1_OVERHEAT, NVS_CONFIG_FAN_PID_USE_MAX,
+        };
+        for (const char *key : vendor_keys) {
+            Config::cfgRemove(key);
+        }
+        ESP_LOGW(TAG, "settings of the vendor firmware found: pool, fan and protection values reset to the OSM defaults");
+    }
+    if (vendor || (host && !strcmp(host, CONFIG_LWIP_LOCAL_HOSTNAME))) {
         Config::setHostname("OSM-S1");
     }
     free(host);

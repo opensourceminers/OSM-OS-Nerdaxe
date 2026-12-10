@@ -840,22 +840,23 @@ void DisplayDriver::updateHashrate(System *module, StratumManager* manager, floa
     float hr = SYSTEM_MODULE.getCurrentHashrate() / 1000.0f;
     float efficiency = (hr > 0) ? power / hr : 10000.0f;
     float hashrate = SYSTEM_MODULE.getCurrentHashrate();
-    formatHashrate(strData, sizeof(strData), hashrate);
+    // OSM theme: TH/s with two decimals (the unit is part of the background)
+    auto fmtHr = [this](char *buf, int len, float h) {
+        if (m_ui->isOsmTheme()) {
+            snprintf(buf, len, "%.2f", h / 1000.0f);
+        } else {
+            formatHashrate(buf, len, h);
+        }
+    };
+    fmtHr(strData, sizeof(strData), hashrate);
 
-    if (m_ui->isOsmTheme()) {
-        // OSM theme: TH/s with two decimals (unit is part of the background)
-        char strTh[20];
-        snprintf(strTh, sizeof(strTh), "%.2f", hashrate / 1000.0f);
-        lv_label_set_text(m_ui->ui_lbHashrate, strTh);
-    } else {
-        lv_label_set_text(m_ui->ui_lbHashrate, strData);    // Update hashrate
-    }
+    lv_label_set_text(m_ui->ui_lbHashrate, strData);    // Update hashrate
 
     // let it toggle on the pool view page
     if (manager && manager->isDualPool()) {
         auto *m = static_cast<StratumManagerDualPool*>(manager);
         float activeHashrate = m->getActivePoolHashrate(pool);
-        formatHashrate(strDataActive, sizeof(strDataActive), activeHashrate);
+        fmtHr(strDataActive, sizeof(strDataActive), activeHashrate);
         lv_label_set_text(m_ui->ui_lbHashrateSet, strDataActive); // Update hashrate
     }
 

@@ -100,6 +100,17 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
       // Prefer backend default theme if no valid saved theme is present
       const backendTheme = info?.defaultTheme ?? '';
+      // OSM-S1: the browser may still hold the theme of the vendor UI ("cosmic") under the same
+      // address; apply the OSM default (dark) once, a later choice of the user is kept.
+      if (savedTheme && String(info?.deviceModel) === 'OSM-S1' && this.isThemeValid(backendTheme)) {
+        let applied = false;
+        try { applied = localStorage.getItem('osmThemeDefaultApplied') === '1'; } catch { applied = true; }
+        if (!applied) {
+          try { localStorage.setItem('osmThemeDefaultApplied', '1'); } catch { /* ignore */ }
+          this.applyTheme(backendTheme);
+          this.saveThemeToLocalStorage(backendTheme);
+        }
+      }
       if ((!savedTheme || !this.isThemeValid(savedTheme)) && this.isThemeValid(backendTheme)) {
         this.applyTheme(backendTheme);
       } else if (!savedTheme) {

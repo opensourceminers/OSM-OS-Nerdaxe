@@ -401,6 +401,17 @@ bool nvs_config_has_u16(const char *key)
     return !s_doc[key].isNull();
 }
 
+// removes a value, the default applies again
+void cfgRemove(const char *path)
+{
+    PThreadGuard guard(s_mutex);
+    if (s_doc[path].isNull()) {
+        return;
+    }
+    s_doc.remove(path);
+    s_dirty = true;
+}
+
 bool cfgHasKey(const char *path)
 {
     PThreadGuard guard(s_mutex);
