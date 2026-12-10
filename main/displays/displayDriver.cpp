@@ -866,10 +866,10 @@ void DisplayDriver::updateHashrate(System *module, StratumManager* manager, floa
 
     lv_label_set_text(m_ui->ui_lblHashPrice, strData);  // Update hashrate
 
-    snprintf(strData, sizeof(strData), "%.1f", efficiency);
+    snprintf(strData, sizeof(strData), m_ui->isOsmTheme() ? "%.1f J/TH" : "%.1f", efficiency);
     lv_label_set_text(m_ui->ui_lbEficiency, (efficiency < 10000.0f) ? strData : "n/a"); // Update eficiency label
 
-    snprintf(strData, sizeof(strData), m_ui->isOsmTheme() ? "%.1fW" : "%.3fW", power);
+    snprintf(strData, sizeof(strData), m_ui->isOsmTheme() ? "%.1f W" : "%.3fW", power);
     lv_label_set_text(m_ui->ui_lbPower, strData); // Actualiza el label
 }
 
@@ -908,7 +908,11 @@ void DisplayDriver::updateTime(System *module)
     int uptime_in_minutes = remaining_seconds / 60;
     int current_seconds = remaining_seconds % 60;
 
-    snprintf(strData, sizeof(strData), "%dd %ih %im %is", uptime_in_days, uptime_in_hours, uptime_in_minutes, current_seconds);
+    if (m_ui->isOsmTheme()) {
+        snprintf(strData, sizeof(strData), "%dd %02d:%02d", uptime_in_days, uptime_in_hours, uptime_in_minutes);
+    } else {
+        snprintf(strData, sizeof(strData), "%dd %ih %im %is", uptime_in_days, uptime_in_hours, uptime_in_minutes, current_seconds);
+    }
     lv_label_set_text(m_ui->ui_lbTime, strData); // Update label
 }
 
@@ -1025,18 +1029,18 @@ void DisplayDriver::updateGlobalState(int pool)
     snprintf(strData, sizeof(strData), "%d", POWER_MANAGEMENT_MODULE.getFanRPM(0));
     lv_label_set_text(m_ui->ui_lbRPM, strData); // Update label
 
-    snprintf(strData, sizeof(strData), m_ui->isOsmTheme() ? "%.1fW" : "%.3fW", POWER_MANAGEMENT_MODULE.getPower());
+    snprintf(strData, sizeof(strData), m_ui->isOsmTheme() ? "%.1f W" : "%.3fW", POWER_MANAGEMENT_MODULE.getPower());
     lv_label_set_text(m_ui->ui_lbPower, strData); // Update label
 
     if (m_ui->isOsmTheme()) {
-        snprintf(strData, sizeof(strData), "%.2fA", POWER_MANAGEMENT_MODULE.getCurrent() / 1000.0f);
+        snprintf(strData, sizeof(strData), "%.2f A", POWER_MANAGEMENT_MODULE.getCurrent() / 1000.0f);
     } else {
         snprintf(strData, sizeof(strData), "%imA", (int) POWER_MANAGEMENT_MODULE.getCurrent());
     }
     lv_label_set_text(m_ui->ui_lbIntensidad, strData); // Update label
 
     if (m_ui->isOsmTheme()) {
-        snprintf(strData, sizeof(strData), "%.2fV", POWER_MANAGEMENT_MODULE.getVoltage() / 1000.0f);
+        snprintf(strData, sizeof(strData), "%.2f V", POWER_MANAGEMENT_MODULE.getVoltage() / 1000.0f);
     } else {
         snprintf(strData, sizeof(strData), "%imV", (int) POWER_MANAGEMENT_MODULE.getVoltage());
     }
@@ -1050,7 +1054,7 @@ void DisplayDriver::updateGlobalState(int pool)
 
     Board *board = SYSTEM_MODULE.getBoard();
     uint16_t vcore = (int) (board->getVout() * 1000.0f);
-    snprintf(strData, sizeof(strData), "%umV", vcore);
+    snprintf(strData, sizeof(strData), m_ui->isOsmTheme() ? "%u mV" : "%umV", vcore);
     lv_label_set_text(m_ui->ui_lbVcore, strData); // Update label
 }
 

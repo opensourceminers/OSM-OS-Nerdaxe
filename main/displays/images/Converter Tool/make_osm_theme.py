@@ -1,30 +1,47 @@
-"""OSM-Display-Theme (Open Source Miners) für den 320x170-Bildschirm (T-Display S3).
+"""OSM-Display-Theme: eine Beschreibung je Bildschirm -> Hintergrund-PNG, Vorschau und C-Positionstabelle.
 
-Alle sieben Hintergründe werden gezeichnet (4x überabgetastet, dann verkleinert): Kopfleiste mit
-Würfel-Logo, Karten mit Rahmen, graue Beschriftungen. Die Werte setzt die Firmware darüber, die
-Positionen stehen in UI::applyOsmScreenLayouts() und UI::applyOsmMiningLayout() (main/displays/ui.cpp)
-und müssen zu den Koordinaten hier passen.
+Aufruf (im Ordner "Converter Tool", Pillow nötig):
+    python3 make_osm_theme.py ../fonts_osm ausgabe
+Dann ausgabe/*.png (ohne vorschau_*) nach ../themes/OSM/Raw Images kopieren, je Bild
+convert_single.py OSM "./Raw Images/<screen>.png" <screen> im Ordner themes/OSM ausführen und
+ausgabe/osm_layout.inc nach main/displays/osm_layout.inc kopieren.
+Schriften: lv_font_conv 1.5.2 --font fonts_originals/OpenSans-Bold.ttf --range 0x20-0x7E,0xB0
+--bpp 4 --format lvgl --no-compress --no-kerning --size N (Kopf der Dateien in fonts_osm).
 
-Aufruf: python3 make_osm_theme.py <ausgabe-ordner> <OpenSans-Bold.ttf>
-Danach je Bild: convert_single.py OSM "./Raw Images/<screen>.png" <screen> (im Ordner themes/OSM).
+Raster 320x170: Rand 4 px, Abstand zwischen Karten 4 px, Kopfleiste 0..21, Karten ab y 26.
+In jeder Karte: Beschriftung (osm_font_11, grau) 5 px unter der Kartenoberkante, Innenabstand 8 px.
+Texte werden mit den LVGL-Schriften der Firmware gesetzt (lvfont.py), Label-Positionen gelten für
+lv_label mit fester Breite, Textausrichtung und LV_LABEL_LONG_DOT.
 """
 import math
 import os
 import sys
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
-S = 4  # Überabtastung
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from lvfont import LvFont  # noqa: E402
+
 BG = (13, 17, 23)
 CARD = (22, 27, 34)
 BORDER = (48, 54, 61)
 ORANGE = (247, 147, 26)
 GRAY = (139, 148, 158)
 WHITE = (230, 237, 243)
+S = 4
+
+FONTS = {}
+FONT_DIR = os.path.join(HERE, "..", "fonts_osm")
+
+
+def font(size):
+    if size not in FONTS:
+        FONTS[size] = LvFont(os.path.join(FONT_DIR, f'osm_font_{size}.c'))
+    return FONTS[size]
 
 
 def cube_icon(size):
-    """oranges Quadrat mit weißem Würfel wie osm_dark.svg der Weboberfläche"""
     s = size * 4
     ic = Image.new('RGBA', (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(ic)
@@ -42,224 +59,292 @@ def cube_icon(size):
     return ic.resize((size, size), Image.LANCZOS)
 
 
-class Canvas:
-    def __init__(self, font_path):
-        self.font_path = font_path
-        self.im = Image.new('RGBA', (320 * S, 170 * S), BG + (255,))
-        self.d = ImageDraw.Draw(self.im)
-        self.overlays = []  # (bild, x, y) nach dem Verkleinern
+class Screen:
+    def __init__(self, name):
+        self.name = name
+        self.big = Image.new('RGBA', (320 * S, 170 * S), BG + (255,))
+        self.d = ImageDraw.Draw(self.big)
+        self.texts = []      # (x, y, text, size, color, w, align) in das Bild gebrannt
+        self.icons = []      # (bild, x, y)
+        self.labels = []     # (member, x, y, w, align, size, color, beispiel)
 
+    # --- Formen (überabgetastet) ---
     def s(self, v):
         return int(round(v * S))
 
-    def font(self, px):
-        return ImageFont.truetype(self.font_path, self.s(px))
-
     def card(self, x0, y0, x1, y1):
         s = self.s
-        self.d.rounded_rectangle([s(x0), s(y0), s(x1) - 1, s(y1) - 1], radius=s(6), fill=CARD, outline=BORDER, width=S)
+        self.d.rounded_rectangle([s(x0), s(y0), s(x1) - 1, s(y1) - 1], radius=s(5), fill=CARD, outline=BORDER, width=S)
+
+    def hline(self, x0, x1, y):
+        self.d.line([self.s(x0), self.s(y) + S // 2, self.s(x1), self.s(y) + S // 2], fill=BORDER, width=S)
+
+    def vline(self, x, y0, y1):
+        self.d.line([self.s(x) + S // 2, self.s(y0), self.s(x) + S // 2, self.s(y1)], fill=BORDER, width=S)
 
     def topbar(self, title=None):
         s = self.s
-        self.d.rectangle([0, 0, s(320), s(22)], fill=CARD)
-        self.d.line([0, s(22), s(320), s(22)], fill=BORDER, width=S)
-        self.d.line([0, s(22), s(70), s(22)], fill=ORANGE, width=S)
+        self.d.rectangle([0, 0, s(320), s(21)], fill=CARD)
+        self.d.rectangle([0, s(21), s(320), s(22) - 1], fill=BORDER)
+        self.d.rectangle([0, s(21), s(64), s(22) - 1], fill=ORANGE)
+        self.icons.append((cube_icon(15), 4, 3))
         if title:
-            self.text(24, 4, title, 12, WHITE)
-        self.overlays.append((cube_icon(16), 4, 3))
+            self.text(24, 6, title, 13, WHITE)
 
-    def text(self, x, y, t, px=8.5, fill=GRAY, anchor='la'):
-        self.d.text((self.s(x), self.s(y)), t, font=self.font(px), fill=fill, anchor=anchor)
+    # --- Text ---
+    def text(self, x, y, t, size=11, color=GRAY, w=None, align='left'):
+        self.texts.append((x, y, t, size, color, w, align))
 
-    def hline(self, x0, x1, y):
-        self.d.line([self.s(x0), self.s(y), self.s(x1), self.s(y)], fill=BORDER, width=S)
+    def caption(self, x, y, t, w=None, align='left'):
+        self.text(x, y, t, 11, GRAY, w, align)
 
-    def logo(self, x, y, icon, text_px, gap=None):
-        """Logo mit Schriftzug OPEN SOURCE / MINERS OS (Koordinaten in Bildpunkten)"""
-        gap = gap if gap is not None else icon * 0.25
+    def label(self, member, x, y, w, align, size, color, sample):
+        self.labels.append((member, x, y, w, align, size, color, sample))
+
+    def logo(self, x, y, icon, size, gap=None):
+        """Würfel und OPEN SOURCE / MINERS OS, beide Zeilen mittig zum Würfel"""
+        f = font(size)
+        gap = gap if gap is not None else max(6, icon // 4)
         tx = x + icon + gap
-        f = self.font(text_px)
-        self.d.text((self.s(tx), self.s(y + icon * 0.25)), "OPEN SOURCE", font=f, fill=WHITE, anchor='lm')
-        w = self.d.textlength("MINERS ", font=f) / S
-        self.d.text((self.s(tx), self.s(y + icon * 0.75)), "MINERS ", font=f, fill=WHITE, anchor='lm')
-        self.d.text((self.s(tx + w), self.s(y + icon * 0.75)), "OS", font=f, fill=ORANGE, anchor='lm')
-        self.overlays.append((cube_icon(icon), x, y))
+        top, bot = f.ink('OPEN')
+        ink_h = bot - top + 1
+        spacing = max(3, icon - 2 * ink_h) // 3
+        block = 2 * ink_h + spacing
+        y1 = y + (icon - block) // 2 - top
+        self.text(tx, y1, "OPEN SOURCE", size, WHITE)
+        self.text(tx, y1 + ink_h + spacing, "MINERS ", size, WHITE)
+        self.text(tx + f.width("MINERS "), y1 + ink_h + spacing, "OS", size, ORANGE)
+        self.icons.append((cube_icon(icon), x, y))
+        return tx + f.width("OPEN SOURCE")
 
-    def done(self):
-        im = self.im.resize((320, 170), Image.LANCZOS)
-        for ov, x, y in self.overlays:
-            im.alpha_composite(ov, (int(x), int(y)))
+    # --- Ausgabe ---
+    def _draw_text(self, im, x, y, t, size, color, w, align):
+        f = font(size)
+        tw = f.width(t)
+        if w is not None:
+            if align == 'center':
+                x = x + (w - tw) // 2
+            elif align == 'right':
+                x = x + w - tw
+        f.draw(im, x, y, t, color)
+
+    def background(self):
+        im = self.big.resize((320, 170), Image.LANCZOS)
+        for ic, x, y in self.icons:
+            im.alpha_composite(ic, (x, y))
+        for t in self.texts:
+            self._draw_text(im, *t)
         return im
 
+    def preview(self, extra=None):
+        im = self.background()
+        for member, x, y, w, align, size, color, sample in self.labels:
+            self._draw_text(im, x, y, sample, size, color, w, align)
+        if extra:
+            extra(im)
+        return im
 
-def fan(c, cx, cy, r):
-    s = c.s
-    cx, cy, r = s(cx), s(cy), s(r)
-    d = c.d
-    d.ellipse([cx - r * 1.3, cy - r * 1.3, cx + r * 1.3, cy + r * 1.3], outline=GRAY, width=max(2, r // 7))
-    for k in range(3):
-        a0 = math.radians(90 + 120 * k)
-        pts = []
-        for i in range(41):
-            t = i / 40.0
-            ang = a0 + t * math.radians(70)
-            rad = r * (0.25 + 0.85 * math.sin(math.pi * t) ** 0.6)
-            pts.append((cx + math.cos(ang) * rad, cy + math.sin(ang) * rad))
-        pts.append((cx, cy))
-        d.polygon(pts, fill=ORANGE)
-    d.ellipse([cx - r * 0.28, cy - r * 0.28, cx + r * 0.28, cy + r * 0.28], fill=CARD, outline=WHITE,
-              width=max(2, r // 7))
+    def check(self):
+        """Label-Breite reicht für das Beispiel?"""
+        msgs = []
+        for member, x, y, w, align, size, color, sample in self.labels:
+            tw = font(size).width(sample)
+            if tw > w:
+                msgs.append(f'{self.name}: {member} "{sample}" {tw} px > Feld {w} px')
+        return msgs
 
-
-def thermo(c, cx, cy):
-    s = c.s
-    cx, cy = s(cx), s(cy)
-    w = 3.2 * S
-    c.d.rounded_rectangle([cx - w, cy - 9 * S, cx + w, cy + 4 * S], radius=w, outline=WHITE, width=max(2, S // 2 + 1))
-    c.d.ellipse([cx - 5.5 * S, cy + 1 * S, cx + 5.5 * S, cy + 12 * S], fill=ORANGE)
-    c.d.rectangle([cx - 1.3 * S, cy - 4 * S, cx + 1.3 * S, cy + 4 * S], fill=ORANGE)
+    def c_code(self):
+        al = {'left': 'LV_TEXT_ALIGN_LEFT', 'center': 'LV_TEXT_ALIGN_CENTER', 'right': 'LV_TEXT_ALIGN_RIGHT'}
+        out = [f'    // {self.name}']
+        for member, x, y, w, align, size, color, sample in self.labels:
+            out.append(f'    osm_place({member}, {x}, {y}, {w}, {al[align]}, &osm_font_{size}, 0x{color[0]:02X}{color[1]:02X}{color[2]:02X});')
+        return '\n'.join(out)
 
 
-def wifi(c, cx, cy, r, color=ORANGE):
-    s = c.s
-    cx, cy, r = s(cx), s(cy), s(r)
+# ------------------------------------------------------------------ Bildschirme
+
+def initscreen2():
+    sc = Screen('initscreen2')
+    right = sc.logo(0, 0, 54, 20)        # erst messen, dann mittig setzen
+    sc.texts.clear(); sc.icons.clear()
+    width = right
+    sc.logo((320 - width) // 2, 34, 54, 20)
+    sc.label('lbInitDevice', 60, 104, 200, 'center', 16, GRAY, 'OSM-S1')
+    sc.text(60, 140, "opensourceminers.de", 11, GRAY, 200, 'center')
+    sc.d.rectangle([0, sc.s(166), sc.s(320), sc.s(170)], fill=ORANGE)
+    return sc
+
+
+def splashscreen2():
+    sc = Screen('splashscreen2')
+    sc.topbar()
+    sc.label('lbSplashDevice', 24, 6, 120, 'left', 13, WHITE, 'OSM-S1')
+    sc.card(4, 26, 212, 166)
+    sc.card(216, 26, 316, 166)
+    sc.logo(14, 38, 42, 16)
+    sc.hline(12, 204, 92)
+    sc.caption(14, 100, "STATUS")
+    sc.label('ui_lbConnect', 14, 115, 190, 'left', 13, WHITE, 'Connecting to WiFi...')
+    sc.text(14, 147, "UI based on NerdOS by @bitmaker", 11, GRAY)
+    sc.caption(216, 31, "DONATE", 100, 'center')
+    s = sc.s
+    sc.d.rounded_rectangle([s(226), s(46), s(306), s(126)], radius=s(4), fill=(255, 255, 255))
+    sc.text(216, 134, "SCAN TO DONATE", 11, WHITE, 100, 'center')
+    sc.text(216, 148, "BTCPAY", 11, ORANGE, 100, 'center')
+    return sc
+
+
+def portalscreen():
+    sc = Screen('portalscreen')
+    sc.topbar("WIFI SETUP")
+    sc.card(4, 26, 230, 166)
+    sc.card(234, 26, 316, 166)
+    sc.text(14, 33, "No connection to the", 16, WHITE)
+    sc.text(14, 51, "configured WiFi network.", 16, WHITE)
+    sc.hline(12, 222, 74)
+    sc.text(14, 81, "1. Connect to the WiFi below", 11, GRAY)
+    sc.text(14, 95, "2. Open 192.168.4.1 in a browser", 11, GRAY)
+    sc.text(14, 109, "3. Enter your WiFi and pool", 11, GRAY)
+    sc.caption(14, 127, "WIFI NETWORK (SSID)")
+    sc.label('ui_lbSSID', 14, 142, 208, 'left', 16, ORANGE, 'OSM-S1_A1B2C3')
+    s = sc.s
+    sc.d.rounded_rectangle([s(252), s(40), s(298), s(152)], radius=s(7), outline=WHITE, width=S)
+    sc.d.rounded_rectangle([s(268), s(44), s(282), s(47)], radius=s(1), fill=GRAY)
+    cx, cy, r = s(275), s(104), s(17)
     for k in (1.0, 0.66, 0.33):
         rr = r * k
-        c.d.arc([cx - rr, cy - rr, cx + rr, cy + rr], 225, 315, fill=color, width=max(3, int(r * 0.12)))
-    c.d.ellipse([cx - r * 0.09, cy - r * 0.09, cx + r * 0.09, cy + r * 0.09], fill=color)
+        sc.d.arc([cx - rr, cy - rr, cx + rr, cy + rr], 225, 315, fill=ORANGE, width=int(r * 0.13))
+    sc.d.ellipse([cx - r * 0.1, cy - r * 0.1, cx + r * 0.1, cy + r * 0.1], fill=ORANGE)
+    return sc
 
 
-# ---------------------------------------------------------------- Bildschirme
-
-def initscreen2(fp):
-    """Start: großes Logo, darunter der Gerätename (Label der Firmware, y 112)"""
-    c = Canvas(fp)
-    c.logo(66, 38, 52, 19)
-    c.text(160, 142, "opensourceminers.de", 9, GRAY, 'ma')
-    c.d.rectangle([0, c.s(167), c.s(320), c.s(170)], fill=ORANGE)
-    return c.done()
-
-
-def splashscreen2(fp):
-    """Laden: Logo, Status (Label y 100), Spenden-QR rechts (Canvas 74 px bei 230/46)"""
-    c = Canvas(fp)
-    c.topbar()
-    c.card(4, 27, 214, 166)
-    c.card(218, 27, 316, 166)
-    c.logo(14, 38, 40, 15)
-    c.hline(14, 204, 92)
-    c.text(14, 148, "Display UI based on NerdOS by @bitmaker", 8.5)
-    c.text(267, 33, "DONATE", 8.5, GRAY, 'ma')
-    c.d.rounded_rectangle([c.s(228), c.s(44), c.s(306), c.s(122)], radius=c.s(4), fill=(255, 255, 255))
-    c.text(267, 132, "SCAN TO DONATE", 8.5, WHITE, 'ma')
-    c.text(267, 146, "BTCPAY", 8.5, ORANGE, 'ma')
-    return c.done()
-
-
-def portalscreen(fp):
-    """WLAN-Einrichtung: Anleitung links, SSID-Label bei 14/136"""
-    c = Canvas(fp)
-    c.topbar("WIFI SETUP")
-    c.card(4, 27, 206, 166)
-    c.card(210, 27, 316, 166)
-    c.text(14, 33, "Unable to connect to the", 12, WHITE)
-    c.text(14, 48, "configured WiFi network.", 12, WHITE)
-    c.hline(14, 196, 68)
-    c.text(14, 75, "1. Connect to the WiFi below", 9.5, GRAY)
-    c.text(14, 89, "2. Open 192.168.4.1 in a browser", 9.5, GRAY)
-    c.text(14, 103, "3. Enter your WiFi and pool", 9.5, GRAY)
-    c.text(14, 124, "WIFI NETWORK (SSID)", 8.5)
-    # Telefon mit WLAN-Symbol
-    s = c.s
-    c.d.rounded_rectangle([s(238), s(38), s(288), s(156)], radius=s(8), outline=WHITE, width=S)
-    c.d.rounded_rectangle([s(255), s(42), s(271), s(45)], radius=s(1), fill=GRAY)
-    wifi(c, 263, 104, 18)
-    return c.done()
+def miningscreen2():
+    sc = Screen('miningscreen2')
+    sc.topbar()
+    sc.label('lbMiningDevice', 24, 6, 76, 'left', 13, WHITE, 'OSM-S1')
+    sc.label('ui_lbIP', 100, 6, 120, 'center', 11, GRAY, '192.168.20.96')
+    sc.label('ui_lbASIC', 222, 6, 72, 'right', 11, GRAY, 'BM1373')
+    # Zeile A (26..86): Hashrate mittig als Block "Zahl TH/s" | Temperatur und Lüfter
+    sc.card(4, 26, 196, 86)
+    sc.caption(12, 31, "HASHRATE")
+    sc.label('ui_lbHashrate', 12, 46, 118, 'right', 40, ORANGE, '11.04')
+    sc.text(136, 63, "TH/s", 16, GRAY)
+    sc.card(200, 26, 316, 86)
+    sc.vline(258, 33, 79)
+    sc.caption(200, 31, "TEMP", 58, 'center')
+    sc.caption(258, 31, "FAN", 58, 'center')
+    sc.label('ui_lbTemp', 200, 46, 58, 'center', 20, WHITE, '60')
+    sc.label('ui_lbRPM', 258, 46, 58, 'center', 20, WHITE, '1520')
+    sc.text(200, 66, "°C", 11, GRAY, 58, 'center')
+    sc.text(258, 66, "RPM", 11, GRAY, 58, 'center')
+    # Zeile B (90..166): Best Diff und Laufzeit | Leistung und Effizienz | Spannungen und Strom
+    for x0, x1, items in [(4, 96, [("BEST DIFF", 'ui_lbBestDifficulty', '14.1M', WHITE),
+                                   ("UPTIME", 'ui_lbTime', '12d 23:59', WHITE)]),
+                          (100, 196, [("POWER", 'ui_lbPower', '165.2 W', WHITE),
+                                      ("EFFICIENCY", 'ui_lbEficiency', '15.0 J/TH', ORANGE)])]:
+        sc.card(x0, 90, x1, 166)
+        for k, (cap, member, sample, color) in enumerate(items):
+            y = 95 + 33 * k
+            sc.caption(x0 + 8, y, cap)
+            sc.label(member, x0 + 8, y + 12, x1 - x0 - 16, 'left', 16, color, sample)
+    sc.card(200, 90, 316, 166)
+    for i, (cap, member, sample) in enumerate([("VIN", 'ui_lbVinput', '11.91 V'), ("VCORE", 'ui_lbVcore', '1175 mV'),
+                                               ("IIN", 'ui_lbIntensidad', '13.80 A')]):
+        y = 98 + 23 * i
+        sc.caption(208, y + 1, cap)
+        sc.label(member, 248, y, 60, 'right', 13, WHITE, sample)
+        if i:
+            sc.hline(208, 308, y - 6)
+    return sc
 
 
-def miningscreen2(fp):
-    """Mining: Karte A Hashrate/Best Diff/Laufzeit, B Lüfter/Temperatur, C Werte rechtsbündig bei x 309"""
-    c = Canvas(fp)
-    c.topbar()
-    c.card(4, 27, 150, 166)
-    c.card(154, 27, 222, 166)
-    c.card(226, 27, 316, 166)
-    c.text(12, 33, "HASHRATE")
-    c.text(142, 64, "TH/s", 11, GRAY, 'rm')
-    c.hline(12, 142, 84)
-    c.text(12, 91, "BEST DIFF")
-    c.text(12, 124, "UPTIME")
-    fan(c, 188, 44, 10)
-    c.text(188, 76, "RPM", anchor='ma')
-    c.hline(160, 216, 92)
-    thermo(c, 188, 106)
-    c.text(197, 120, "°C", 11, GRAY)
-    c.text(188, 148, "TEMP", anchor='ma')
-    for i, t in enumerate(["VIN", "VCORE", "IIN", "POWER", "J/TH"]):
-        c.text(234, 31 + 26 * i, t)
-    return c.done()
+def settingsscreen():
+    sc = Screen('settingsscreen')
+    sc.topbar("SETTINGS")
+    sc.label('ui_lbIPSet', 160, 6, 148, 'right', 11, GRAY, '192.168.20.96')
+    # Pool über die ganze Breite
+    sc.card(4, 26, 316, 70)
+    sc.caption(12, 31, "POOL")
+    sc.label('ui_lbPoolNr', 46, 31, 20, 'left', 11, ORANGE, '1')
+    sc.label('ui_lbPoolSet', 12, 46, 228, 'left', 16, WHITE, 'pool.bitaxe.de')
+    sc.caption(248, 31, "PORT", 60, 'right')
+    sc.label('ui_lbPortSet', 248, 46, 60, 'right', 16, WHITE, '3333')
+    # Spannung, Takt, Lüfter, Best Diff
+    for i, (cap, member, sample) in enumerate([("VCORE (mV)", 'ui_lbVcoreSet', '1175'),
+                                               ("FREQ (MHz)", 'ui_lbFreqSet', '800'),
+                                               ("FAN (%)", 'ui_lbFanSet', 'PID'),
+                                               ("BEST DIFF", 'ui_lbBestDifficultySet', '14.1M')]):
+        x0 = 4 + 79 * i
+        sc.card(x0, 74, x0 + 75, 118)
+        sc.caption(x0 + 8, 79, cap)
+        sc.label(member, x0 + 8, 93, 60, 'left', 20, WHITE, sample)
+    # Hashrate und Shares
+    sc.card(4, 122, 158, 166)
+    sc.caption(12, 127, "HASHRATE")
+    sc.label('ui_lbHashrateSet', 12, 141, 52, 'right', 20, ORANGE, '11.04')
+    sc.text(68, 147, "TH/s", 13, GRAY)
+    sc.card(162, 122, 316, 166)
+    sc.caption(170, 127, "SHARES ACC / REJ")
+    sc.label('ui_lbShares', 170, 141, 138, 'left', 20, WHITE, '1234/0')
+    return sc
 
 
-def settingsscreen(fp):
-    """Einstellungen: links Spannung/Takt/Lüfter/Best Diff, rechts Pool, Port, Hashrate, Shares"""
-    c = Canvas(fp)
-    c.topbar("SETTINGS")
-    c.card(4, 27, 118, 166)
-    c.card(122, 27, 316, 166)
-    for i, t in enumerate(["VCORE (mV)", "FREQUENCY (MHz)", "FAN (%)", "BEST DIFF"]):
-        c.text(12, 31 + 34 * i, t)
-    c.text(130, 31, "POOL")
-    c.text(130, 62, "PORT")
-    c.hline(130, 308, 95)
-    c.text(130, 101, "HASHRATE")
-    c.text(206, 128, "TH/s", 10, GRAY, 'la')
-    c.text(308, 101, "SHARES ACC/REJ", 8.5, GRAY, 'ra')
-    return c.done()
+def btcscreen():
+    sc = Screen('btcscreen')
+    sc.topbar("BITCOIN")
+    sc.card(4, 26, 316, 118)
+    sc.caption(12, 31, "BTC PRICE (USD)")
+    sc.label('ui_lblBTCPrice', 12, 52, 296, 'center', 40, WHITE, '47605$')
+    sc.card(4, 122, 158, 166)
+    sc.caption(12, 127, "HASHRATE")
+    sc.label('ui_lblHashPrice', 12, 141, 52, 'right', 20, ORANGE, '11.04')
+    sc.text(68, 147, "TH/s", 13, GRAY)
+    sc.card(162, 122, 316, 166)
+    sc.caption(170, 127, "CHIP TEMP")
+    sc.label('ui_lblTempPrice', 170, 141, 30, 'right', 20, WHITE, '60')
+    sc.text(204, 147, "°C", 13, GRAY)
+    return sc
 
 
-def btcscreen(fp):
-    """Bitcoin: Kurs groß links, Hashrate und Chiptemperatur rechts"""
-    c = Canvas(fp)
-    c.topbar("BITCOIN")
-    c.card(4, 27, 206, 166)
-    c.card(210, 27, 316, 94)
-    c.card(210, 99, 316, 166)
-    c.text(12, 33, "BTC PRICE (USD)")
-    c.d.ellipse([c.s(160), c.s(124), c.s(196), c.s(160)], outline=ORANGE, width=c.s(2))
-    c.text(178, 142, "B", 22, ORANGE, 'mm')
-    c.text(218, 33, "HASHRATE (TH/s)")
-    c.text(218, 105, "CHIP TEMP (°C)")
-    return c.done()
+def globalStats():
+    sc = Screen('globalStats')
+    sc.topbar("NETWORK")
+    cards = [((4, 26, 158, 70), "DIFFICULTY", 'ui_lblDifficulty', '145T', WHITE),
+             ((162, 26, 316, 70), "HASHRATE (EH/s)", 'ui_lblGlobalHash', '967', ORANGE),
+             ((4, 74, 158, 118), "BLOCK HEIGHT", 'ui_lblBlock', '979567', WHITE),
+             ((162, 74, 316, 118), "BLOCKS TO HALVING", 'ui_lblBlocksToHalving', '70433', WHITE)]
+    for (x0, y0, x1, y1), cap, member, sample, color in cards:
+        sc.card(x0, y0, x1, y1)
+        sc.caption(x0 + 8, y0 + 5, cap)
+        sc.label(member, x0 + 8, y0 + 19, 90, 'left', 20, color, sample)
+    sc.label('ui_lblHalvingPercent', 254, 99, 54, 'right', 13, ORANGE, '34%')
+    sc.card(4, 122, 316, 166)
+    sc.caption(12, 127, "FEES (sat/vB)")
+    for i, (cap, member, sample) in enumerate([("LOW", 'ui_lbllowFee', '1'), ("MEDIUM", 'ui_lblmedFee', '2'),
+                                               ("HIGH", 'ui_lblhighFee', '5')]):
+        x0 = 112 + 68 * i
+        sc.caption(x0, 127, cap, 60, 'center')
+        sc.label(member, x0, 141, 60, 'center', 20, WHITE, sample)
+        sc.vline(x0 - 4, 128, 160)
+    return sc
 
 
-def globalStats(fp):
-    """Netz: Schwierigkeit, Netz-Hashrate, Blockhöhe, Halving, Gebühren"""
-    c = Canvas(fp)
-    c.topbar("NETWORK")
-    c.card(4, 27, 158, 72)
-    c.card(162, 27, 316, 72)
-    c.card(4, 76, 158, 121)
-    c.card(162, 76, 316, 121)
-    c.card(4, 125, 316, 166)
-    c.text(12, 31, "DIFFICULTY")
-    c.text(170, 31, "HASHRATE (EH/s)")
-    c.text(12, 80, "BLOCK HEIGHT")
-    c.text(170, 80, "BLOCKS TO HALVING")
-    c.text(12, 129, "FEES (sat/vB)")
-    for x, t in [(120, "LOW"), (190, "MEDIUM"), (260, "HIGH")]:
-        c.text(x, 129, t)
-    return c.done()
-
-
-SCREENS = {
-    'initscreen2': initscreen2, 'splashscreen2': splashscreen2, 'portalscreen': portalscreen,
-    'miningscreen2': miningscreen2, 'settingsscreen': settingsscreen, 'btcscreen': btcscreen,
-    'globalStats': globalStats,
-}
+SCREENS = [initscreen2, splashscreen2, portalscreen, miningscreen2, settingsscreen, btcscreen, globalStats]
 
 if __name__ == '__main__':
-    out, font = sys.argv[1], sys.argv[2]
+    FONT_DIR, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    for name, fn in SCREENS.items():
-        fn(font).save(os.path.join(out, name + '.png'))
-    print('ok')
+    problems, code = [], []
+    sheet = Image.new('RGB', (2 * 330, 4 * 180), (60, 60, 60))
+    for i, fn in enumerate(SCREENS):
+        sc = fn()
+        sc.background().save(os.path.join(out, sc.name + '.png'))
+        pv = sc.preview().convert('RGB')
+        pv.save(os.path.join(out, 'vorschau_' + sc.name + '.png'))
+        sheet.paste(pv, ((i % 2) * 330 + 5, (i // 2) * 180 + 5))
+        problems += sc.check()
+        code.append(sc.c_code())
+    sheet.save(os.path.join(out, 'vorschau_alle.png'))
+    open(os.path.join(out, 'osm_layout.inc'), 'w').write(
+        '// generated by Converter Tool/make_osm_theme.py, do not edit\n' + '\n\n'.join(code) + '\n')
+    print('\n'.join(problems) if problems else 'Breiten ok')
