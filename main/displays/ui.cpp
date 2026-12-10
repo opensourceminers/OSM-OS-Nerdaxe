@@ -101,10 +101,19 @@ void UI::splash2ScreenInit(void)
     addSplash2Overlays();
 }
 
+// The OSM theme (images, fonts osm_font_*) is only linked into boards that use it.
+#if defined(NEXUSS1)
+#define OSM_THEME 1
+#endif
+
 bool UI::isOsmTheme() const
 {
+#ifdef OSM_THEME
     LV_IMG_DECLARE(ui_img_OSM_miningscreen2_png);
     return m_theme->getMiningscreen2() == &ui_img_OSM_miningscreen2_png;
+#else
+    return false;
+#endif
 }
 
 bool UI::isGenericTheme() const
@@ -129,6 +138,7 @@ void UI::addInitScreenOverlays()
 // OSM theme (Open Source Miners): all positions come from osm_layout.inc, generated together with the
 // backgrounds by "Converter Tool/make_osm_theme.py" (fonts osm_font_* = OpenSans Bold, 4 bpp). Every
 // value label gets a fixed box (x, y = top left, width) and a text alignment.
+#ifdef OSM_THEME
 LV_FONT_DECLARE(osm_font_11);
 LV_FONT_DECLARE(osm_font_13);
 LV_FONT_DECLARE(osm_font_16);
@@ -146,9 +156,11 @@ static void osm_place(lv_obj_t *o, int x, int y, int w, lv_text_align_t align, c
     lv_obj_set_style_text_font(o, font, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(o, lv_color_hex(color), LV_PART_MAIN | LV_STATE_DEFAULT);
 }
+#endif
 
 void UI::applyOsmScreenLayouts()
 {
+#ifdef OSM_THEME
     if (!isOsmTheme()) return;
 
     // device name: under the logo on the start screen, in the top bar of loading and mining screen
@@ -164,6 +176,7 @@ void UI::applyOsmScreenLayouts()
     lv_obj_set_pos(ui_imgNet, 300, 4);
 
 #include "osm_layout.inc"
+#endif
 }
 
 void UI::addMiningScreenOverlays()
