@@ -30,7 +30,7 @@ Geändert sind die Auslieferungseinstellungen und einige Schutz- und Komfortfunk
   `NEXUSS1`, Images `esp-miner-OSM-S1.bin` und `esp-miner-factory-OSM-S1-<Version>.bin`. Ab Werk 800 MHz /
   1175 mV je Chip. Beim ersten Start nach der Hersteller-Firmware ersetzt die Firmware deren Pool-, Lüfter- und
   Schutzwerte durch die OSM-Standards; WLAN und Best Diff bleiben, die dort gespeicherte Gesamtspannung wird auf
-  den Wert je Chip umgerechnet.
+  den Wert je Chip umgerechnet. Hotspot zur WLAN-Einrichtung: `OSM-S1_XXXX`.
 - **OSM-Display-Theme** (OSM-S1): eigene Bildschirme im OSM-Stil mit Open Sans, Hashrate in TH/s und
   Spenden-QR-Code zu Open Source Miners. Hintergründe und Positionen entstehen aus einer Beschreibung
   (`main/displays/images/Converter Tool/make_osm_theme.py`).

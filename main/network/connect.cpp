@@ -179,7 +179,12 @@ static void generate_ssid_impl(char *ssid)
 {
     uint8_t mac[6];
     esp_wifi_get_mac(WIFI_IF_AP, mac);
+#ifdef NEXUSS1
+    // OSM-S1: own hotspot name (Betreiber 10.12.2026)
+    snprintf(ssid, 32, "OSM-S1_%02X%02X", mac[4], mac[5]);
+#else
     snprintf(ssid, 32, "Nerdaxe_%02X%02X", mac[4], mac[5]);
+#endif
 }
 
 void generate_ssid(char *ssid)
