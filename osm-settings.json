@@ -53,6 +53,12 @@
       "_name": "Nerdaxe Gamma",
       "frequency": 650,
       "core_voltage": 1150
+    },
+    "nexuss1": {
+      "_name": "OSM-S1 (Nexus S1 Hardware, 2x BM1373)",
+      "_comment": "Werkswert wie die Hersteller-Firmware: 800 MHz / 2350 mV fuer beide Chips = 1175 mV je Chip, 11,0 TH/s (Firmware-Anzeige, 10.12.2026). Kennfeld steht noch aus.",
+      "frequency": 800,
+      "core_voltage": 1175
     }
   }
 }

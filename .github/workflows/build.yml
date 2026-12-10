@@ -72,6 +72,9 @@ jobs:
           - board: Q1373
             upload_www: false
             label: Q1373
+          - board: NEXUSS1
+            upload_www: false
+            label: OSM-S1
 
     steps:
     - name: Checkout repository

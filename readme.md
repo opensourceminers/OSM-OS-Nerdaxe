@@ -25,6 +25,15 @@ Geändert sind die Auslieferungseinstellungen und einige Schutz- und Komfortfunk
     lange (bis 48 Stunden). Nach unten gehen die Wächter. Status in der API: `autoOptimize`,
     `autoOptimizeStatus`.
 - Web-Oberfläche mit OSM-Branding und Update-Kacheln für OSM- und shufps-Releases.
+- **OSM-S1** (Hardware des Nexus S1: 2× BM1373 in Reihe, Spannungsregler TPS546 zweiphasig, 12 V, W5500-Ethernet,
+  T-Display S3): offene Firmware für ein Gerät, dessen Hersteller-Firmware ohne Quellcode ausgeliefert wird. Board
+  `NEXUSS1`, Images `esp-miner-OSM-S1.bin` und `esp-miner-factory-OSM-S1-<Version>.bin`. Ab Werk 800 MHz /
+  1175 mV je Chip. Beim ersten Start nach der Hersteller-Firmware ersetzt die Firmware deren Pool-, Lüfter- und
+  Schutzwerte durch die OSM-Standards; WLAN und Best Diff bleiben, die dort gespeicherte Gesamtspannung wird auf
+  den Wert je Chip umgerechnet.
+- **OSM-Display-Theme** (OSM-S1): eigene Bildschirme im OSM-Stil mit Open Sans, Hashrate in TH/s und
+  Spenden-QR-Code zu Open Source Miners. Hintergründe und Positionen entstehen aus einer Beschreibung
+  (`main/displays/images/Converter Tool/make_osm_theme.py`).
 - Versionen: `v<NerdOS-Version>.<Zähler>-osm`, z. B. `v1.1.3.4-osm`.
 
 Flashen im Browser: [flasher.opensourceminers.de](https://flasher.opensourceminers.de) und
