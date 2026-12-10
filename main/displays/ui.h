@@ -109,6 +109,8 @@ protected:
     // Generic theme overlays (device name, credits, donation QR)
     lv_color_t* m_splash_qr_buf = nullptr;
     bool isGenericTheme() const;
+    void applyOsmMiningLayout();   // OSM theme: card layout of the mining screen
+    void addDonationQr(lv_obj_t *screen, const char *text, bool ecc_low);
     void addInitScreenOverlays();
     void addMiningScreenOverlays();
     void addSplash2Overlays();
@@ -116,6 +118,9 @@ public:
     UI();
 
     void init(Board* board, DisplayDriver* display);
+
+    // OSM display theme (Open Source Miners): own mining layout, value formats and donation link
+    bool isOsmTheme() const;
 
     void miningScreenInit(void);
     void settingsScreenInit(void);

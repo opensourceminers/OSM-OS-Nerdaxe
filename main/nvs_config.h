@@ -64,6 +64,8 @@
 #define NVS_CONFIG_MEMPOOL_CUSTOM "mempool_cust"
 
 #define CONFIG_DONATE_ADDR "bc1q7n70rumyv6lvu8avpml0c3uggvssfu52egum3q"
+// OSM display theme: donation page of Open Source Miners (same link as in Lightning Mate)
+#define OSM_DONATE_URL "https://btcpay.opensourceminers.de/apps/3Vo4BjAK9GYCqQPqDKHAkQ9xHPZq/pos"
 
 #define NVS_CONFIG_ALERT_DISCORD_WATCHDOG_ENABLE "alrt_disc_en"
 #define NVS_CONFIG_ALERT_DISCORD_URL    "alrt_disc_url"

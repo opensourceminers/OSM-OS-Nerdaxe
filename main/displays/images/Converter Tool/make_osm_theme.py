@@ -61,7 +61,10 @@ im = load('initscreen2.png'); logo(im, 46, 26, 56, 20); im.save(os.path.join(DST
 # Laden (Splash 2): Logo oben links (statt Gerätename); Hinweis und Spendenfeld bleiben
 im = load('splashscreen2.png'); logo(im, 10, 14, 40, 15); im.save(os.path.join(DST, 'splashscreen2.png'))
 # Mining: kleines Logo oben links (statt Gerätename)
-im = load('miningscreen2.png'); logo(im, 8, 30, 32, 12); im.save(os.path.join(DST, 'miningscreen2.png'))
+# Mining: neu gezeichnet (Karten), Positionen passend zu UI::applyOsmMiningLayout()
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_osm_mining
+make_osm_mining.draw_mining(FONT, cube_icon).save(os.path.join(DST, 'miningscreen2.png'))
 # WLAN-Portal: Tippfehler im Hinweis ersetzen
 im = load('portalscreen.png'); d = ImageDraw.Draw(im)
 # alten Text entfernen: Hintergrundverlauf zwischen Zeile 63 und 101 neu aufbauen

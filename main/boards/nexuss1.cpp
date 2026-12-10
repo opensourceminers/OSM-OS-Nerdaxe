@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <string.h>
 
 #include "driver/gpio.h"
 #include "esp_log.h"
@@ -48,7 +49,7 @@ static Rev7TPS546::TPS546_CONFIG nexusTpsConfig()
 
 NexusS1::NexusS1() : NerdQaxePlus()
 {
-    m_deviceModel = "NexusS1";
+    m_deviceModel = "OSM-S1"; // Open Source Miners name of the Nexus S1 hardware
     m_miningAgent = m_deviceModel;
     m_version = 1010; // board version reported by the vendor firmware
     m_asicModel = "BM1373";
@@ -102,6 +103,13 @@ NexusS1::NexusS1() : NerdQaxePlus()
     // The vendor firmware stores the regulator output for both chips (e.g. 2350 mV), this
     // firmware the voltage per chip. Board::loadSettings() would clamp 2350 to the per-chip
     // maximum of 1300 mV = 2.6 V on the regulator, so convert it before the settings are loaded.
+    // hostname OSM-S1 instead of the vendor's "nexus" (or the generic default)
+    char *host = Config::getHostname();
+    if (host && (!strcmp(host, "nexus") || !strcmp(host, CONFIG_LWIP_LOCAL_HOSTNAME))) {
+        Config::setHostname("OSM-S1");
+    }
+    free(host);
+
     uint16_t stored = Config::getAsicVoltage(0);
     if (stored > 1600) {
         uint16_t per_chip = std::clamp<uint16_t>(stored / 2, m_absMinAsicVoltageMillis, m_absMaxAsicVoltageMillis);
