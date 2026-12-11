@@ -25,13 +25,20 @@ Geändert sind die Auslieferungseinstellungen und einige Schutz- und Komfortfunk
     lange (bis 48 Stunden). Nach unten gehen die Wächter. Status in der API: `autoOptimize`,
     `autoOptimizeStatus`.
 - Web-Oberfläche mit OSM-Branding und Update-Kacheln für OSM- und shufps-Releases.
-- **OSM-S1** (Hardware des Nexus S1: 2× BM1373 in Reihe, Spannungsregler TPS546 zweiphasig, 12 V, W5500-Ethernet,
-  T-Display S3): offene Firmware für ein Gerät, dessen Hersteller-Firmware ohne Quellcode ausgeliefert wird. Board
-  `NEXUSS1`, Images `esp-miner-OSM-S1.bin` und `esp-miner-factory-OSM-S1-<Version>.bin`. Ab Werk 800 MHz /
-  1175 mV je Chip. Beim ersten Start nach der Hersteller-Firmware ersetzt die Firmware deren Pool-, Lüfter- und
-  Schutzwerte durch die OSM-Standards; WLAN und Best Diff bleiben, die dort gespeicherte Gesamtspannung wird auf
-  den Wert je Chip umgerechnet. Hotspot zur WLAN-Einrichtung: `OSM-S1_XXXX`.
-- **OSM-Display-Theme** (OSM-S1): eigene Bildschirme im OSM-Stil mit Open Sans, Hashrate in TH/s und
+- **Nexus S1-2 und Nexus S1-1**: offene Firmware für die beiden Nexus-S1-Modelle, deren Hersteller-Firmware
+  (NerdOS-Basis) ohne Quellcode ausgeliefert wird. Gemeinsame Platine: Spannungsregler TPS546 zweiphasig, 12 V,
+  W5500-Ethernet, T-Display S3, zwei Lüfter.
+  - *Nexus S1-2*: 2× BM1373 in Reihe, Board `NEXUSS1`, Images `esp-miner-NexusS1-2.bin` und
+    `esp-miner-factory-NexusS1-2-<Version>.bin`. Ab Werk 800 MHz / 1150 mV je Chip (Kennfeld 11.12.2026:
+    11,0 TH/s, gleiche Hashrate wie 1175 mV mit 9,5 W weniger). Die Spannung gilt je Chip, der Regler liefert das Doppelte.
+  - *Nexus S1-1*: 1× BM1373, Board `NEXUSS1_1`, Images `esp-miner-NexusS1-1.bin` und
+    `esp-miner-factory-NexusS1-1-<Version>.bin`. Ab Werk vorerst wie der Hersteller 875 MHz / 1225 mV.
+  - Schutz vor dem falschen Image: Das S1-2-Image legt die Spannung für zwei Chips an. Bevor es das tut, versorgt
+    es die Kette mit 1,15 V; antwortet dabei ein Chip, ist es ein S1-1, und der Regler bleibt aus.
+  - Beim ersten Start nach der Hersteller-Firmware ersetzt die Firmware deren Pool-, Lüfter- und Schutzwerte durch
+    die OSM-Standards; WLAN und Best Diff bleiben, eine gespeicherte Gesamtspannung wird auf den Wert je Chip
+    umgerechnet. Hostname `Nexus-S1`, Hotspot zur WLAN-Einrichtung `Nexus-S1_XXXX`, Name auf dem Display „Nexus S1“.
+- **OSM-Display-Theme** (Nexus S1): eigene Bildschirme im OSM-Stil mit Open Sans, Hashrate in TH/s und
   Spenden-QR-Code zu Open Source Miners. Hintergründe und Positionen entstehen aus einer Beschreibung
   (`main/displays/images/Converter Tool/make_osm_theme.py`).
 - Versionen: `v<NerdOS-Version>.<Zähler>-osm`, z. B. `v1.1.3.4-osm`.

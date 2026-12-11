@@ -126,6 +126,8 @@ protected:
     uint32_t vrRegToFreq(uint32_t reg);
 
 public:
+    // count the chips on the chain without configuring them (boards use it to tell variants apart)
+    int probeChipCount(int max_chips);
     Asic();
     virtual const char* getName() = 0;
     uint8_t sendWork(uint32_t job_id, bm_job *next_bm_job);

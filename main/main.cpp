@@ -305,6 +305,9 @@ extern "C" void app_main(void)
 #ifdef NEXUSS1
     Board *board = new NexusS1();
 #endif
+#ifdef NEXUSS1_1
+    Board *board = new NexusS1_1();
+#endif
 
     // initialize everything non-asic-specific like
     // fan and serial and load settings from nvs

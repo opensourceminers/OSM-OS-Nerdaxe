@@ -179,11 +179,11 @@ static void generate_ssid_impl(char *ssid)
 {
     uint8_t mac[6];
     esp_wifi_get_mac(WIFI_IF_AP, mac);
-#ifdef NEXUSS1
-    // OSM-S1: own hotspot name (Betreiber 10.12.2026)
-    snprintf(ssid, 32, "OSM-S1_%02X%02X", mac[4], mac[5]);
+#if defined(NEXUSS1) || defined(NEXUSS1_1)
+    // Nexus S1: own hotspot name (Betreiber 11.12.2026)
+    snprintf(ssid, AP_SSID_LEN, "Nexus-S1_%02X%02X", mac[4], mac[5]);
 #else
-    snprintf(ssid, 32, "Nerdaxe_%02X%02X", mac[4], mac[5]);
+    snprintf(ssid, AP_SSID_LEN, "Nerdaxe_%02X%02X", mac[4], mac[5]);
 #endif
 }
 
@@ -196,7 +196,7 @@ static esp_netif_t *wifi_init_softap(void)
 {
     esp_netif_t *esp_netif_ap = esp_netif_create_default_wifi_ap();
 
-    char ssid_with_mac[13] = {0};
+    char ssid_with_mac[AP_SSID_LEN] = {0};
     generate_ssid_impl(ssid_with_mac);
 
     wifi_config_t wifi_ap_config;

@@ -102,7 +102,7 @@ void UI::splash2ScreenInit(void)
 }
 
 // The OSM theme (images, fonts osm_font_*) is only linked into boards that use it.
-#if defined(NEXUSS1)
+#if defined(NEXUSS1) || defined(NEXUSS1_1)
 #define OSM_THEME 1
 #endif
 
@@ -129,7 +129,7 @@ void UI::addInitScreenOverlays()
 
     // Device name centered
     lv_obj_t *lbDevice = lv_label_create(ui_Splash1);
-    lv_label_set_text(lbDevice, m_board->getDeviceModel());
+    lv_label_set_text(lbDevice, m_board->getDisplayName());
     lv_obj_set_style_text_color(lbDevice, lv_color_white(), LV_PART_MAIN);
     lv_obj_set_style_text_font(lbDevice, &ui_font_OpenSansBold45, LV_PART_MAIN);
     lv_obj_align(lbDevice, LV_ALIGN_CENTER, 0, 0);
@@ -167,9 +167,9 @@ void UI::applyOsmScreenLayouts()
     lv_obj_t *lbInitDevice = lv_label_create(ui_Splash1);
     lv_obj_t *lbSplashDevice = lv_label_create(ui_Splash2);
     lv_obj_t *lbMiningDevice = lv_label_create(ui_MiningScreen);
-    lv_label_set_text(lbInitDevice, m_board->getDeviceModel());
-    lv_label_set_text(lbSplashDevice, m_board->getDeviceModel());
-    lv_label_set_text(lbMiningDevice, m_board->getDeviceModel());
+    lv_label_set_text(lbInitDevice, m_board->getDisplayName());
+    lv_label_set_text(lbSplashDevice, m_board->getDisplayName());
+    lv_label_set_text(lbMiningDevice, m_board->getDisplayName());
 
     // network icon (wifi / ethernet) at the right end of the mining top bar
     lv_obj_set_align(ui_imgNet, LV_ALIGN_TOP_LEFT);
@@ -185,7 +185,7 @@ void UI::addMiningScreenOverlays()
 
     // Device name top left (small)
     lv_obj_t *lbDevice = lv_label_create(ui_MiningScreen);
-    lv_label_set_text(lbDevice, m_board->getDeviceModel());
+    lv_label_set_text(lbDevice, m_board->getDisplayName());
     lv_obj_set_style_text_color(lbDevice, lv_color_white(), LV_PART_MAIN);
     lv_obj_set_style_text_font(lbDevice, &ui_font_OpenSansBold24, LV_PART_MAIN);
     lv_obj_align(lbDevice, LV_ALIGN_LEFT_MID, 8, -25);
@@ -202,7 +202,7 @@ void UI::addSplash2Overlays()
 
     // --- Device name (top left) ---
     lv_obj_t *lbDevice = lv_label_create(ui_Splash2);
-    lv_label_set_text(lbDevice, m_board->getDeviceModel());
+    lv_label_set_text(lbDevice, m_board->getDisplayName());
     lv_obj_set_style_text_color(lbDevice, lv_color_white(), LV_PART_MAIN);
     lv_obj_set_style_text_font(lbDevice, &ui_font_OpenSansBold45, LV_PART_MAIN);
     lv_obj_align(lbDevice, LV_ALIGN_LEFT_MID, 8, -15);

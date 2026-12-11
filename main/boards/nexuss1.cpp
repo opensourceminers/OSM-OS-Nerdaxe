@@ -20,6 +20,7 @@ static const char *TAG = "nexus_s1";
 #define NEXUS_ASIC_RST_PIN GPIO_NUM_1 // 0 = ASICs in reset
 #define NEXUS_LDO_EN_PIN GPIO_NUM_21  // 1 = LDOs on
 
+
 // on-board W5500 on SPI2, interrupt on GPIO2, reset by RC
 static const EthPins kNexusEthPins = {.sclk = GPIO_NUM_12, .mosi = GPIO_NUM_11, .miso = GPIO_NUM_13,
                                       .cs = GPIO_NUM_10, .rst = GPIO_NUM_NC, .irq = GPIO_NUM_2};
@@ -34,9 +35,9 @@ static Rev7TPS546::TPS546_CONFIG nexusTpsConfig()
     c.vin_uv_warn_limit = 10.5f;
     c.vin_ov_fault_limit = 14.0f;
     c.scale_loop = 0.25f;
-    c.vout_min = 1.8f;
+    c.vout_min = NEXUS_PROBE_VOLTAGE; // vendor 1.8 V; lower for the single-chip probe in initAsics()
     c.vout_max = 2.6f;
-    c.vout_command = 2.35f;
+    c.vout_command = NEXUS_PROBE_VOLTAGE; // vendor 2.35 V; output is off until setVoltage() anyway
     c.iout_oc_warn_limit = 90.0f;
     c.iout_oc_fault_limit = 100.0f;
     c.compensation_config[0] = 0x22;
@@ -49,8 +50,12 @@ static Rev7TPS546::TPS546_CONFIG nexusTpsConfig()
 
 NexusS1::NexusS1() : NerdQaxePlus()
 {
-    m_deviceModel = "OSM-S1"; // Open Source Miners name of the Nexus S1 hardware
-    m_miningAgent = m_deviceModel;
+    // Nexus S1-2 = 2 chips, Nexus S1-1 = 1 chip (vendor model NexusS1_2 / NexusS1_1). The model
+    // name must differ between both: the update page and the flashers pick the image by it, and
+    // this image would put twice the chip voltage on a single-chip board. Display: "Nexus S1".
+    m_deviceModel = "Nexus S1-2";
+    m_displayName = "Nexus S1";
+    m_miningAgent = "Nexus-S1-2";
     m_version = 1010; // board version reported by the vendor firmware
     m_asicModel = "BM1373";
     m_asicCount = 2;
@@ -63,7 +68,7 @@ NexusS1::NexusS1() : NerdQaxePlus()
     m_asicFrequencies = {400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 875, 900};
     m_asicVoltages = {900, 925, 950, 975, 1000, 1025, 1050, 1075, 1100, 1125, 1150, 1175, 1200, 1225, 1250, 1275, 1300};
     m_defaultAsicFrequency = m_asicFrequency = 800;
-    m_defaultAsicVoltageMillis = m_asicVoltageMillis = 1175;
+    m_defaultAsicVoltageMillis = m_asicVoltageMillis = 1150;
     m_absMaxAsicFrequency = 900;
     m_absMinAsicVoltageMillis = 900;
     m_absMaxAsicVoltageMillis = 1300;
@@ -87,7 +92,7 @@ NexusS1::NexusS1() : NerdQaxePlus()
     m_asicMinDifficulty = 512;
     m_asicMinDifficultyDualPool = 256;
 
-#ifdef NEXUSS1
+#if defined(NEXUSS1) || defined(NEXUSS1_1)
     m_theme = new ThemeOSM(); // OSM display theme instead of the device name on the generic one
 #endif
     m_swarmColorName = "#e700d8";
@@ -105,9 +110,12 @@ NexusS1::NexusS1() : NerdQaxePlus()
     // maximum of 1300 mV = 2.6 V on the regulator, so convert it before the settings are loaded.
     // First start after the vendor firmware (hostname "nexus"): its pool (with the vendor's
     // address), fan, PID and protection values are replaced by the OSM defaults; WiFi, best
-    // difficulty and the voltage (converted below) stay. Hostname OSM-S1.
+    // difficulty and the voltage (converted below) stay. Hostname Nexus-S1.
+    // v1.1.3.5/v1.1.3.6-osm called the board "OSM-S1" (hostname OSM-S1, default 1175 mV): rename
+    // and move the old default to the current one.
     char *host = Config::getHostname();
     bool vendor = host && !strcmp(host, "nexus");
+    bool old_osm_name = host && !strcmp(host, "OSM-S1");
     if (vendor) {
         static const char *const vendor_keys[] = {
             NVS_CONFIG_STRATUM_URL, NVS_CONFIG_STRATUM_PORT, NVS_CONFIG_STRATUM_USER, NVS_CONFIG_STRATUM_PASS,
@@ -124,17 +132,24 @@ NexusS1::NexusS1() : NerdQaxePlus()
         }
         ESP_LOGW(TAG, "settings of the vendor firmware found: pool, fan and protection values reset to the OSM defaults");
     }
-    if (vendor || (host && !strcmp(host, CONFIG_LWIP_LOCAL_HOSTNAME))) {
-        Config::setHostname("OSM-S1");
+    if (vendor || old_osm_name || (host && !strcmp(host, CONFIG_LWIP_LOCAL_HOSTNAME))) {
+        Config::setHostname("Nexus-S1");
     }
     free(host);
 
     uint16_t stored = Config::getAsicVoltage(0);
-    if (stored > 1600) {
+    if ((vendor && stored == 2350) || (old_osm_name && stored == 1175)) {
+        // unchanged vendor default (2 x 1175 mV) or our old default: use the measured default
+        ESP_LOGW(TAG, "stored voltage %u mV is an old default, using %u mV per chip", stored, m_defaultAsicVoltageMillis);
+        Config::setAsicVoltage(m_defaultAsicVoltageMillis);
+    } else if (stored > 1600) {
         uint16_t per_chip = std::clamp<uint16_t>(stored / 2, m_absMinAsicVoltageMillis, m_absMaxAsicVoltageMillis);
         ESP_LOGW(TAG, "stored voltage %u mV is for both chips, using %u mV per chip", stored, per_chip);
         Config::setAsicVoltage(per_chip);
     }
+    // the setters above only change the settings in RAM: write them now, otherwise the takeover
+    // would run again on every start until something else saves the settings
+    Config::flush();
 }
 
 const EthPins *NexusS1::getEthPins()
@@ -187,6 +202,10 @@ bool NexusS1::initAsics()
         return false;
     }
 
+    if (!checkBoardVariant()) {
+        return false;
+    }
+
     const float init_voltage = static_cast<float>(std::max(m_initVoltageMillis, m_asicVoltageMillis)) / 1000.0f;
     if (!setVoltage(init_voltage)) {
         ESP_LOGE(TAG, "failed to set init voltage");
@@ -220,9 +239,53 @@ bool NexusS1::initAsics()
     return true;
 }
 
+// Power the chain with NEXUS_PROBE_VOLTAGE on the regulator and count the chips that answer.
+// The regulator output is per chip times the number of voltage domains (= chips on the Nexus).
+int NexusS1::chipsAnsweringAtProbeVoltage()
+{
+    if (!m_tps->set_vout(NEXUS_PROBE_VOLTAGE / static_cast<float>(m_asicCount))) {
+        ESP_LOGE(TAG, "failed to set probe voltage");
+        return -1;
+    }
+    vTaskDelay(pdMS_TO_TICKS(500));
+    setAsicReset(true);
+    vTaskDelay(pdMS_TO_TICKS(250));
+    SERIAL_clear_buffer();
+    int answered = m_asics->probeChipCount(m_asicCount);
+    setAsicReset(false);
+    m_tps->disable_vout();
+    vTaskDelay(pdMS_TO_TICKS(250));
+    return answered;
+}
+
+// The Nexus S1-1 (one BM1373) looks like the S1-2 and takes the same flash layout. This image puts
+// the voltage of two chips in series on the regulator (2 x 1150 mV); on an S1-1 that would destroy
+// the chip. So before that, power the chain with the voltage of a single chip: the chip of an S1-1
+// answers, the two chips of an S1-2 get about half of it each and stay silent.
+bool NexusS1::checkBoardVariant()
+{
+    int answered = chipsAnsweringAtProbeVoltage();
+    if (answered < 0) {
+        return false;
+    }
+    if (answered > 0) {
+        m_wrongBoard = true;
+        LDO_disable();
+        ESP_LOGE(TAG, "%d chip(s) answered at %.2f V: this is a single-chip board (Nexus S1-1), not a Nexus S1-2. "
+                      "Power stays off, flash the Nexus S1-1 image.", answered, NEXUS_PROBE_VOLTAGE);
+        return false;
+    }
+    ESP_LOGI(TAG, "no chip answered at %.2f V: two chips in series (Nexus S1-2)", NEXUS_PROBE_VOLTAGE);
+    return true;
+}
+
 bool NexusS1::setVoltage(float core_voltage)
 {
     if (!validateVoltage(core_voltage)) {
+        return false;
+    }
+    if (m_wrongBoard && core_voltage != 0.0f) {
+        ESP_LOGE(TAG, "single-chip board (Nexus S1-1) detected, voltage stays off");
         return false;
     }
     if (core_voltage == 0.0f) {

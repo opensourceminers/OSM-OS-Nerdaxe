@@ -90,7 +90,7 @@ void System::updateConnection() {
 void System::updateSystemPerformance() {}
 
 void System::showApInformation(const char* error) {
-    char apSsid[13];
+    char apSsid[AP_SSID_LEN];
     generate_ssid(apSsid);
     m_display->portalScreen(apSsid);
 }

@@ -55,10 +55,16 @@
       "core_voltage": 1150
     },
     "nexuss1": {
-      "_name": "OSM-S1 (Nexus S1 Hardware, 2x BM1373)",
-      "_comment": "Werkswert wie die Hersteller-Firmware: 800 MHz / 2350 mV fuer beide Chips = 1175 mV je Chip, 11,0 TH/s (Firmware-Anzeige, 10.12.2026). Kennfeld steht noch aus.",
+      "_name": "Nexus S1-2 (2x BM1373)",
+      "_comment": "Kennfeld 11.12.2026: 800 MHz / 1150 mV je Chip = 11,03 TH/s bei 154 W (Vout x Iout), gleiche Hashrate wie 1175 mV mit 9,5 W weniger. Werkswert 800/1150 (Betreiber 11.12.2026).",
       "frequency": 800,
-      "core_voltage": 1175
+      "core_voltage": 1150
+    },
+    "nexuss1_1": {
+      "_name": "Nexus S1-1 (1x BM1373)",
+      "_comment": "Werkswert vorerst wie die Hersteller-Firmware (875 MHz / 1225 mV, 5,6 TH/s Firmware-Anzeige, 11.12.2026). Kennfeld steht noch aus.",
+      "frequency": 875,
+      "core_voltage": 1225
     }
   }
 }

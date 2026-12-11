@@ -263,6 +263,29 @@ bool Asic::doFrequencyTransition(float target_frequency) {
     return true;
 }
 
+int Asic::probeChipCount(int max_chips)
+{
+    // same wake-up as in init() (version rolling mask, pre-enumerate), then read register 00 on all chips
+    for (int i = 0; i < 4; i++) {
+        send6(CMD_WRITE_ALL, 0x00, 0xA4, 0x80, 0x00, 0xFF, 0xFF);
+    }
+    send2(CMD_READ_ALL, 0x00, 0x00);
+
+    // unlike count_asics() bounded: underpowered chips may leave noise on the line
+    uint8_t buf[11];
+    int found = 0;
+    for (int i = 0; i < max_chips + 4; i++) {
+        int n = SERIAL_rx(buf, sizeof(buf), 300);
+        if (n <= 0) {
+            break;
+        }
+        if (n == (int) sizeof(buf) && !strncmp((char *) getChipId(), (char *) buf, 6)) {
+            found++;
+        }
+    }
+    return found;
+}
+
 int Asic::count_asics() {
 
     // read register 00 on all chips (should respond AA 55 13 68 00 00 00 00 00 00 0F)

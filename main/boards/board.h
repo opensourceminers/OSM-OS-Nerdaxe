@@ -45,6 +45,8 @@ public:
     int m_version;
     const char *m_asicModel;
     const char *m_miningAgent;
+    // name on the device display; nullptr = device model (Nexus S1-1/-2 both show "Nexus S1")
+    const char *m_displayName = nullptr;
     int m_asicCount;
     int m_chipsDetected = 0;
     int m_numTempSensors = 0;
@@ -131,6 +133,7 @@ public:
     void loadSettings();
     const char *getDeviceModel();
     const char *getMiningAgent();
+    const char *getDisplayName() { return m_displayName ? m_displayName : m_deviceModel; }
     int getVersion();
     const char *getAsicModel();
     int getAsicCount();

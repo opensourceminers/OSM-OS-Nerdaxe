@@ -38,6 +38,8 @@ esp_netif_t *wifi_init(const char *wifi_ssid, const char *wifi_pass, const char 
 EventBits_t wifi_connect(void);
 EventBits_t wifi_wait_connected_ms(TickType_t ticks);
 
+// hotspot name; the buffer must hold AP_SSID_LEN bytes ("Nexus-S1_XXXX" needs 14)
+#define AP_SSID_LEN 32
 void generate_ssid(char *ssid);
 
 bool connect_get_ip_addr(char *buf, size_t buf_len);

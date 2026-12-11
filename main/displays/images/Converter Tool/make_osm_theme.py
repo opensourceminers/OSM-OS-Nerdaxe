@@ -169,7 +169,7 @@ def initscreen2():
     sc.texts.clear(); sc.icons.clear()
     width = right
     sc.logo((320 - width) // 2, 34, 54, 20)
-    sc.label('lbInitDevice', 60, 104, 200, 'center', 16, GRAY, 'OSM-S1')
+    sc.label('lbInitDevice', 60, 104, 200, 'center', 16, GRAY, 'Nexus S1')
     sc.text(60, 140, "opensourceminers.de", 11, GRAY, 200, 'center')
     sc.d.rectangle([0, sc.s(166), sc.s(320), sc.s(170)], fill=ORANGE)
     return sc
@@ -178,7 +178,7 @@ def initscreen2():
 def splashscreen2():
     sc = Screen('splashscreen2')
     sc.topbar()
-    sc.label('lbSplashDevice', 24, 6, 120, 'left', 13, WHITE, 'OSM-S1')
+    sc.label('lbSplashDevice', 24, 6, 120, 'left', 13, WHITE, 'Nexus S1')
     sc.card(4, 26, 212, 166)
     sc.card(216, 26, 316, 166)
     sc.logo(14, 38, 42, 16)
@@ -206,7 +206,7 @@ def portalscreen():
     sc.text(14, 95, "2. Open 192.168.4.1 in a browser", 11, GRAY)
     sc.text(14, 109, "3. Enter your WiFi and pool", 11, GRAY)
     sc.caption(14, 127, "WIFI NETWORK (SSID)")
-    sc.label('ui_lbSSID', 14, 142, 208, 'left', 16, ORANGE, 'OSM-S1_A1B2C3')
+    sc.label('ui_lbSSID', 14, 142, 208, 'left', 16, ORANGE, 'Nexus-S1_A1B2')
     s = sc.s
     sc.d.rounded_rectangle([s(252), s(40), s(298), s(152)], radius=s(7), outline=WHITE, width=S)
     sc.d.rounded_rectangle([s(268), s(44), s(282), s(47)], radius=s(1), fill=GRAY)
@@ -221,7 +221,7 @@ def portalscreen():
 def miningscreen2():
     sc = Screen('miningscreen2')
     sc.topbar()
-    sc.label('lbMiningDevice', 24, 6, 76, 'left', 13, WHITE, 'OSM-S1')
+    sc.label('lbMiningDevice', 24, 6, 76, 'left', 13, WHITE, 'Nexus S1')
     sc.label('ui_lbIP', 100, 6, 120, 'center', 11, GRAY, '192.168.20.96')
     sc.label('ui_lbASIC', 222, 6, 72, 'right', 11, GRAY, 'BM1373')
     # Zeile A (26..86): Hashrate mittig als Block "Zahl TH/s" | Temperatur und Lüfter

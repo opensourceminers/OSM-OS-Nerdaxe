@@ -3,6 +3,10 @@
 #include "bm1373.h"
 #include "nerdqaxeplus.h"
 
+// Regulator output (all chips together) for the board check in initAsics(): the voltage a single
+// BM1373 runs at, about half of it per chip on the two-chip S1-2.
+#define NEXUS_PROBE_VOLTAGE 1.15f
+
 // Nexus S1 (deviceModel of the vendor firmware: "NexusS1_2"): 2x BM1373 in series, TPS546 in
 // dual-phase mode (2 voltage domains), EMC2302 for 2 fans, TMP1075 (ASIC 0x48, VR 0x49), on-board
 // W5500, T-Display S3, ARGB strip on GPIO4. Board layout close to the NerdQAxe++ rev7, but the LDO
@@ -16,6 +20,12 @@ class NexusS1 : public NerdQaxePlus {
     void VREG_enable() override;
     void VREG_disable() override;
     void setAsicReset(bool state) override;
+
+    // number of chips answering with NEXUS_PROBE_VOLTAGE on the regulator, -1 on error
+    int chipsAnsweringAtProbeVoltage();
+    // true if this image may power the board (see nexuss1.cpp)
+    virtual bool checkBoardVariant();
+    bool m_wrongBoard = false; // single-chip board detected: regulator stays off
 
   public:
     NexusS1();
@@ -34,3 +44,20 @@ class NexusS1 : public NerdQaxePlus {
     void detectEthernet() override {}
     bool hasEthernet() override { return true; }
 };
+
+// Nexus S1-1 (deviceModel of the vendor firmware: "NexusS1_1"): the same board with a single
+// BM1373. Regulator, fans, display and network as on the S1-2; the TPS546 output is the chip
+// voltage itself (0.9-1.3 V, vendor IOUT limits 80/90 A). Read from the device on 11.12.2026
+// (vendor boot log), see OSM-OS messungen/2026-12-11-nexus-s1-1.
+class NexusS1_1 : public NexusS1 {
+  protected:
+    // this image never puts more than a single chip's voltage on the regulator: only report
+    bool checkBoardVariant() override;
+
+  public:
+    NexusS1_1();
+    // the only TMP1075 (0x48) of the S1-1, as the vendor firmware; the TPS546 internal sensor
+    // stays available as vrTempInt
+    float getVRTemp() override;
+};
+
