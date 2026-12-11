@@ -34,7 +34,8 @@ Geändert sind die Auslieferungseinstellungen und einige Schutz- und Komfortfunk
   - *Nexus S1-1*: 1× BM1373, Board `NEXUSS1_1`, Images `esp-miner-NexusS1-1.bin` und
     `esp-miner-factory-NexusS1-1-<Version>.bin`. Ab Werk vorerst wie der Hersteller 875 MHz / 1225 mV.
   - Schutz vor dem falschen Image: Das S1-2-Image legt die Spannung für zwei Chips an. Bevor es das tut, versorgt
-    es die Kette mit 1,15 V; antwortet dabei ein Chip, ist es ein S1-1, und der Regler bleibt aus.
+    es die Chips mit 1,2 V und zählt, wie viele antworten: einer bedeutet S1-1, dann bleibt der Regler aus; beim
+    S1-2 antworten beide. Das S1-1-Image verweigert umgekehrt ein Board mit zwei Chips (seit v1.1.3.8-osm).
   - Beim ersten Start nach der Hersteller-Firmware ersetzt die Firmware deren Pool-, Lüfter- und Schutzwerte durch
     die OSM-Standards; WLAN und Best Diff bleiben, eine gespeicherte Gesamtspannung wird auf den Wert je Chip
     umgerechnet. Hostname `Nexus-S1`, Hotspot zur WLAN-Einrichtung `Nexus-S1_XXXX`, Name auf dem Display „Nexus S1“.

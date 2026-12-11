@@ -3,9 +3,10 @@
 #include "bm1373.h"
 #include "nerdqaxeplus.h"
 
-// Regulator output (all chips together) for the board check in initAsics(): the voltage a single
-// BM1373 runs at, about half of it per chip on the two-chip S1-2.
-#define NEXUS_PROBE_VOLTAGE 1.15f
+// Regulator output (all chips together) for the board check in initAsics(): below the voltage a
+// single BM1373 runs at. The chip of an S1-1 answers, and so do both chips of an S1-2 with half of
+// it each (measured 11.12.2026: 2 chips at 1.15 V) - the check counts them.
+#define NEXUS_PROBE_VOLTAGE 1.2f
 
 // Nexus S1 (deviceModel of the vendor firmware: "NexusS1_2"): 2x BM1373 in series, TPS546 in
 // dual-phase mode (2 voltage domains), EMC2302 for 2 fans, TMP1075 (ASIC 0x48, VR 0x49), on-board
@@ -25,7 +26,7 @@ class NexusS1 : public NerdQaxePlus {
     int chipsAnsweringAtProbeVoltage();
     // true if this image may power the board (see nexuss1.cpp)
     virtual bool checkBoardVariant();
-    bool m_wrongBoard = false; // single-chip board detected: regulator stays off
+    bool m_wrongBoard = false; // board check failed (wrong image): regulator stays off
 
   public:
     NexusS1();

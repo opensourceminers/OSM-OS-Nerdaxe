@@ -61,17 +61,23 @@ float NexusS1_1::getVRTemp()
     return t ? t : m_tps->get_temperature();
 }
 
-// The same check as the S1-2 image, only reported: the single chip answers at the probe voltage.
-// If none does, this may be a Nexus S1-2; it stays harmless (half the voltage per chip) and the
-// normal init below will not find a chip either.
+// The same check as the S1-2 image. This image never puts more than a single chip's voltage on the
+// regulator, so it only refuses a board where two chips answer (Nexus S1-2: they would run with
+// half the voltage each). No answer stays harmless, the normal init below decides.
 bool NexusS1_1::checkBoardVariant()
 {
     int answered = chipsAnsweringAtProbeVoltage();
-    if (answered == 0) {
-        ESP_LOGE(TAG, "no chip answered at %.2f V: if this is a Nexus S1-2 (two chips), flash the Nexus S1-2 image",
-                 NEXUS_PROBE_VOLTAGE);
-    } else if (answered > 0) {
-        ESP_LOGI(TAG, "%d chip answered at %.2f V: single chip (Nexus S1-1)", answered, NEXUS_PROBE_VOLTAGE);
+    if (answered >= 2) {
+        m_wrongBoard = true;
+        LDO_disable();
+        ESP_LOGE(TAG, "%d chips answered at %.2f V: this is a Nexus S1-2 (two chips), flash the Nexus S1-2 image. "
+                      "Power stays off.", answered, NEXUS_PROBE_VOLTAGE);
+        return false;
+    }
+    if (answered == 1) {
+        ESP_LOGI(TAG, "1 chip answered at %.2f V: single chip (Nexus S1-1)", NEXUS_PROBE_VOLTAGE);
+    } else if (answered == 0) {
+        ESP_LOGW(TAG, "no chip answered at %.2f V", NEXUS_PROBE_VOLTAGE);
     }
     return true;
 }

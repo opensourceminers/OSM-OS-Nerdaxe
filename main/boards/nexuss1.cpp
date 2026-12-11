@@ -260,22 +260,31 @@ int NexusS1::chipsAnsweringAtProbeVoltage()
 
 // The Nexus S1-1 (one BM1373) looks like the S1-2 and takes the same flash layout. This image puts
 // the voltage of two chips in series on the regulator (2 x 1150 mV); on an S1-1 that would destroy
-// the chip. So before that, power the chain with the voltage of a single chip: the chip of an S1-1
-// answers, the two chips of an S1-2 get about half of it each and stay silent.
+// the chip. So before that, power the chain with the voltage of a single chip and count the chips
+// that answer: one on an S1-1, two on an S1-2 (they answer with half the voltage each). If none
+// answers, the board is unknown and the voltage stays off as well.
 bool NexusS1::checkBoardVariant()
 {
     int answered = chipsAnsweringAtProbeVoltage();
+    if (answered == 0) {
+        ESP_LOGW(TAG, "no chip answered at %.2f V, trying again", NEXUS_PROBE_VOLTAGE);
+        answered = chipsAnsweringAtProbeVoltage();
+    }
     if (answered < 0) {
         return false;
     }
-    if (answered > 0) {
+    if (answered < 2) {
         m_wrongBoard = true;
         LDO_disable();
-        ESP_LOGE(TAG, "%d chip(s) answered at %.2f V: this is a single-chip board (Nexus S1-1), not a Nexus S1-2. "
-                      "Power stays off, flash the Nexus S1-1 image.", answered, NEXUS_PROBE_VOLTAGE);
+        if (answered == 1) {
+            ESP_LOGE(TAG, "1 chip answered at %.2f V: this is a single-chip board (Nexus S1-1), not a Nexus S1-2. "
+                          "Power stays off, flash the Nexus S1-1 image.", NEXUS_PROBE_VOLTAGE);
+        } else {
+            ESP_LOGE(TAG, "no chip answered at %.2f V: board not recognized, power stays off", NEXUS_PROBE_VOLTAGE);
+        }
         return false;
     }
-    ESP_LOGI(TAG, "no chip answered at %.2f V: two chips in series (Nexus S1-2)", NEXUS_PROBE_VOLTAGE);
+    ESP_LOGI(TAG, "%d chips answered at %.2f V: two chips in series (Nexus S1-2)", answered, NEXUS_PROBE_VOLTAGE);
     return true;
 }
 
@@ -285,7 +294,7 @@ bool NexusS1::setVoltage(float core_voltage)
         return false;
     }
     if (m_wrongBoard && core_voltage != 0.0f) {
-        ESP_LOGE(TAG, "single-chip board (Nexus S1-1) detected, voltage stays off");
+        ESP_LOGE(TAG, "board check failed (wrong image for this Nexus), voltage stays off");
         return false;
     }
     if (core_voltage == 0.0f) {
