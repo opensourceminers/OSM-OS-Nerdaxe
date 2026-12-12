@@ -83,6 +83,12 @@
 
 #define NVS_CONFIG_VR_FREQUENCY "vr_frequency"
 
+// OSM: values to the bitaxe.de app service (osm_telemetry.cpp), off by default
+#define NVS_CONFIG_TELEMETRY_ENABLE "tlm_enable"
+#define NVS_CONFIG_TELEMETRY_INTERVAL "tlm_interval"
+#define NVS_CONFIG_TELEMETRY_URL "tlm_url"       // empty = pool.bitaxe.de, only for tests
+#define NVS_CONFIG_TELEMETRY_SECRET "tlm_secret" // 32 random bytes as hex, never shown
+
 // device global stats
 #define NVS_TOTAL_FOUND_BLOCKS "totalblocks"
 #define NVS_CONFIG_BEST_DIFF "bestdiff"
@@ -312,6 +318,16 @@ namespace Config {
     inline bool isCanEnabled() { return cfgGetU16(NVS_CONFIG_CAN_ENABLED, 0) != 0; }
     inline bool isAutoOptimizeEnabled() { return cfgGetU16(NVS_CONFIG_AUTO_OPTIMIZE, 0) != 0; }
     inline uint16_t getAutoOptimizeTripMhz() { return cfgGetU16(NVS_CONFIG_AUTO_OPTIMIZE_TRIP, 0); }
+
+    // OSM: telemetry to the bitaxe.de app service
+    inline bool isTelemetryEnabled() { return cfgGetU16(NVS_CONFIG_TELEMETRY_ENABLE, 0) != 0; }
+    inline void setTelemetryEnabled(bool value) { cfgSetU16(NVS_CONFIG_TELEMETRY_ENABLE, value ? 1 : 0); }
+    inline uint16_t getTelemetryInterval() { return cfgGetU16(NVS_CONFIG_TELEMETRY_INTERVAL, 60); }
+    inline void setTelemetryInterval(uint16_t value) { cfgSetU16(NVS_CONFIG_TELEMETRY_INTERVAL, value); }
+    inline char* getTelemetryURL() { return cfgGetStrAlloc(NVS_CONFIG_TELEMETRY_URL, ""); }
+    inline void setTelemetryURL(const char* value) { cfgSetStr(NVS_CONFIG_TELEMETRY_URL, value); }
+    inline char* getTelemetrySecret() { return cfgGetStrAlloc(NVS_CONFIG_TELEMETRY_SECRET, ""); }
+    inline void setTelemetrySecret(const char* value) { cfgSetStr(NVS_CONFIG_TELEMETRY_SECRET, value); }
 
     // Stratum V2
     inline uint16_t getStratumProtocol() { return cfgGetU16(NVS_CONFIG_STRATUM_PROTOCOL, 0); }

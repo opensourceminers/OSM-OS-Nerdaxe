@@ -20,6 +20,8 @@
 
 #include "ping_task.h"
 
+#include "osm_telemetry.h"
+
 static const char *TAG = "http_system";
 
 #define VR_FREQUENCY_ENABLED
@@ -413,6 +415,9 @@ esp_err_t GET_system_info(httpd_req_t *req)
 #endif
     doc["otp"]                = Config::isOTPEnabled(); // flag if otp is enabled
 
+    // OSM: telemetry to the bitaxe.de app service (no keys here, see GET /api/system/telemetry)
+    OSM_TELEMETRY.getInfoJson(doc["telemetry"].to<JsonObject>());
+
     // system screen
     doc["ASICModel"]          = board->getAsicModel();
     doc["uptimeSeconds"]      = (esp_timer_get_time() - SYSTEM_MODULE.getStartTime()) / 1000000;
@@ -519,6 +524,32 @@ esp_err_t PATCH_update_settings(httpd_req_t *req)
     if (doc["autoOptimize"].is<bool>()) {   // OSM
         Config::setAutoOptimizeEnabled(doc["autoOptimize"].as<bool>());
     }
+    // OSM: telemetry to the bitaxe.de app service
+    if (doc["telemetry"].is<bool>() || doc["telemetry"].is<int>()) {
+        bool on = doc["telemetry"].is<bool>() ? doc["telemetry"].as<bool>() : doc["telemetry"].as<int>() != 0;
+        if (on) {
+            OSM_TELEMETRY.ensureSecret();
+        }
+        Config::setTelemetryEnabled(on);
+    }
+    if (doc["telemetryIntervalS"].is<uint16_t>()) {
+        uint16_t interval = doc["telemetryIntervalS"].as<uint16_t>();
+        if (interval < OSM_TELEMETRY_INTERVAL_MIN) interval = OSM_TELEMETRY_INTERVAL_MIN;
+        if (interval > OSM_TELEMETRY_INTERVAL_MAX) interval = OSM_TELEMETRY_INTERVAL_MAX;
+        Config::setTelemetryInterval(interval);
+    }
+    if (doc["telemetryUrl"].is<const char*>()) {
+        // only for tests; empty = pool.bitaxe.de
+        const char *url = doc["telemetryUrl"].as<const char*>();
+        bool valid = url[0] == '\0' || ((strncmp(url, "https://", 8) == 0 || strncmp(url, "http://", 7) == 0) &&
+                                        strlen(url) < OSM_TELEMETRY_URL_MAX);
+        if (valid) {
+            Config::setTelemetryURL(url);
+        } else {
+            ESP_LOGW(TAG, "telemetryUrl ignored (must start with http:// or https://, max %d characters)",
+                     OSM_TELEMETRY_URL_MAX - 1);
+        }
+    }
     if (doc["autofanspeed"].is<uint16_t>()) {
         Config::setTempControlMode(doc["autofanspeed"].as<uint16_t>());
     }
@@ -601,7 +632,34 @@ esp_err_t PATCH_update_settings(httpd_req_t *req)
     // reload settings, trigger reconnect if stratum config changed
     STRATUM_MANAGER->loadSettings();
 
+    OSM_TELEMETRY.loadSettings();
+
     return ESP_OK;
+}
+
+// OSM: identity for the app ("values away from home"); readKey only here, not in /info
+esp_err_t GET_system_telemetry(httpd_req_t *req)
+{
+    ConGuard g(http_server, req);
+
+    if (is_network_allowed(req) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+    }
+
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+
+    if (set_cors_headers(req) != ESP_OK) {
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+
+    PSRAMAllocator allocator;
+    JsonDocument doc(&allocator);
+    OSM_TELEMETRY.getLocalJson(doc.to<JsonObject>());
+    esp_err_t ret = sendJsonResponse(req, doc);
+    doc.clear();
+    return ret;
 }
 
 esp_err_t GET_system_asic(httpd_req_t *req)

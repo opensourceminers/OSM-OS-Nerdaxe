@@ -28,6 +28,7 @@
 #include "boards/nexuss1.h"
 #include "create_jobs_task.h"
 #include "discord.h"
+#include "osm_telemetry.h"
 #include "global_state.h"
 #include "hashrate_monitor_task.h"
 #include "history.h"
@@ -251,6 +252,9 @@ extern "C" void app_main(void)
     // migrate config
     Config::migrate_config();
 
+    // OSM: telemetry settings for /api/system/info before the reporting task starts
+    OSM_TELEMETRY.loadSettings();
+
     esp_err_t err = gpio_install_isr_service(0);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGE(TAG, "gpio_install_isr_service failed: %s", esp_err_to_name(err));
@@ -445,6 +449,8 @@ extern "C" void app_main(void)
             // OTA writes SPI flash which disables cache — must NOT run on PSRAM stack
             xTaskCreate(FACTORY_OTA_UPDATER.taskWrapper, "ota updater", 8192, (void *) &FACTORY_OTA_UPDATER, 1, NULL);
             xTaskCreatePSRAM(StratumManager::taskWrapper, "stratum manager", 8192, (void *) STRATUM_MANAGER, 5, NULL);
+            // OSM: values to the bitaxe.de app service (off by default)
+            OSM_TELEMETRY.start();
 
             if (board->hasHashrateCounter()) {
                 HASHRATE_MONITOR.start(board, board->getAsics());
