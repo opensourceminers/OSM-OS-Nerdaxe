@@ -3,16 +3,16 @@
     osm_place(lbInitDevice, 60, 104, 200, LV_TEXT_ALIGN_CENTER, &osm_font_16, 0x8B949E);
 
     // splashscreen2
-    osm_place(lbSplashDevice, 24, 6, 120, LV_TEXT_ALIGN_LEFT, &osm_font_13, 0xE6EDF3);
+    osm_place(lbSplashDevice, 24, 6, 160, LV_TEXT_ALIGN_LEFT, &osm_font_13, 0xE6EDF3);
     osm_place(ui_lbConnect, 14, 115, 190, LV_TEXT_ALIGN_LEFT, &osm_font_13, 0xE6EDF3);
 
     // portalscreen
     osm_place(ui_lbSSID, 14, 142, 208, LV_TEXT_ALIGN_LEFT, &osm_font_16, 0xF7931A);
 
     // miningscreen2
-    osm_place(lbMiningDevice, 24, 6, 76, LV_TEXT_ALIGN_LEFT, &osm_font_13, 0xE6EDF3);
-    osm_place(ui_lbIP, 100, 6, 120, LV_TEXT_ALIGN_CENTER, &osm_font_11, 0x8B949E);
-    osm_place(ui_lbASIC, 222, 6, 72, LV_TEXT_ALIGN_RIGHT, &osm_font_11, 0x8B949E);
+    osm_place(lbMiningDevice, 24, 6, 124, LV_TEXT_ALIGN_LEFT, &osm_font_13, 0xE6EDF3);
+    osm_place(ui_lbIP, 150, 6, 98, LV_TEXT_ALIGN_CENTER, &osm_font_11, 0x8B949E);
+    osm_place(ui_lbASIC, 250, 6, 44, LV_TEXT_ALIGN_RIGHT, &osm_font_11, 0x8B949E);
     osm_place(ui_lbHashrate, 12, 46, 118, LV_TEXT_ALIGN_RIGHT, &osm_font_40, 0xF7931A);
     osm_place(ui_lbTemp, 200, 46, 58, LV_TEXT_ALIGN_CENTER, &osm_font_20, 0xE6EDF3);
     osm_place(ui_lbRPM, 258, 46, 58, LV_TEXT_ALIGN_CENTER, &osm_font_20, 0xE6EDF3);

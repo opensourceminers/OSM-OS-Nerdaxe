@@ -37,6 +37,7 @@ const EthPins *NerdaxeGaia::getEthPins()
 
 NerdaxeGaia::NerdaxeGaia() : NerdAxe() {
     m_deviceModel = "NerdAxeGaia";
+    m_displayName = "Nerdaxe Gaia"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
     m_miningAgent = "NerdAxe";
     m_asicModel = "BM1373";
     m_version = 200;
@@ -73,7 +74,7 @@ NerdaxeGaia::NerdaxeGaia() : NerdAxe() {
     m_asicMinDifficultyDualPool = 256;
 
 #if defined(NERDAXEGAIA) || defined(NERDAXEGAIAPRO)
-    m_theme = new ThemeNerdaxegaia();
+    m_theme = new ThemeOSM(); // OSM display theme on all boards (operator 12.12.2026)
 #endif
 
     // Default web dashboard theme (Nebular) for this board = the Gaia theme.

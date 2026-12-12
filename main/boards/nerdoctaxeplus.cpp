@@ -5,6 +5,7 @@ static const char* TAG="nerdoctaxe+";
 
 NerdOctaxePlus::NerdOctaxePlus() : NerdQaxePlus() {
     m_deviceModel = "NerdOCTAXE+";
+    m_displayName = "NerdOctaxe +"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
     m_miningAgent = m_deviceModel;
     m_asicCount = 8;
     m_numPhases = 3;
@@ -23,7 +24,7 @@ NerdOctaxePlus::NerdOctaxePlus() : NerdQaxePlus() {
     m_maxCurrentA = 15.0f;
 
 #ifdef NERDOCTAXEPLUS
-    m_theme = new ThemeNerdoctaxeplus();
+    m_theme = new ThemeOSM(); // OSM display theme on all boards (operator 12.12.2026)
 #endif
 
     m_fanLabels[0] = "M2 (Use a Y-splitter cable for multiple ASIC fans.)";

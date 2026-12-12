@@ -8,6 +8,7 @@ static const char *TAG = "nerdeko";
 NerdEko::NerdEko() : NerdQaxePlus2()
 {
     m_deviceModel = "NerdEKO";
+    m_displayName = "NerdEKO"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
     m_miningAgent = m_deviceModel;
     m_asicModel = "BM1370";
     m_asicCount = 12;
@@ -30,7 +31,7 @@ NerdEko::NerdEko() : NerdQaxePlus2()
     m_asicMinDifficultyDualPool = 256;
 
 #ifdef NERDEKO
-    m_theme = new ThemeNerdeko();
+    m_theme = new ThemeOSM(); // OSM display theme on all boards (operator 12.12.2026)
 #endif
 
     m_swarmColorName = "#e76500"; // orange

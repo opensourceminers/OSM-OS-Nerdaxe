@@ -101,10 +101,8 @@ void UI::splash2ScreenInit(void)
     addSplash2Overlays();
 }
 
-// The OSM theme (images, fonts osm_font_*) is only linked into boards that use it.
-#if defined(NEXUSS1) || defined(NEXUSS1_1)
+// The OSM theme (images, fonts osm_font_*) is used by all boards since 12.12.2026.
 #define OSM_THEME 1
-#endif
 
 bool UI::isOsmTheme() const
 {

@@ -17,6 +17,7 @@ NerdOctaxeGamma::NerdOctaxeGamma()
                                 Tmp451Mux(GPIO_NUM_2, GPIO_NUM_12, 0x4e)}
 {
     m_deviceModel = "NerdOCTAXE-γ";
+    m_displayName = "NerdOctaxe"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
     m_miningAgent = m_deviceModel;
     m_asicModel = "BM1370";
     m_asicCount = 8;
@@ -31,7 +32,7 @@ NerdOctaxeGamma::NerdOctaxeGamma()
     m_minVin = 11.0;
 
 #ifdef NERDOCTAXEGAMMA
-    m_theme = new ThemeNerdoctaxegamma();
+    m_theme = new ThemeOSM(); // OSM display theme on all boards (operator 12.12.2026)
 #endif
 
     m_fanLabels[0] = "M2 (Use a Y-splitter cable for multiple ASIC fans.)";

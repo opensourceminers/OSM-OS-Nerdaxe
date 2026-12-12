@@ -10,6 +10,7 @@
 NerdaxeGaiaPro::NerdaxeGaiaPro() : NerdaxeGaia()
 {
     m_deviceModel = "NerdAxeGaiaPro";
+    m_displayName = "Gaia Copper Pro"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
 
     // Auslieferung 440 MHz / 1020 mV (Messreihe bitaxe.de 02.12.2026): gemessen
     // 2,97 und 3,02 TH/s an zwei Geraeten, Reglerstrom 28,9 und 30,1 A. Grenze ist
@@ -22,6 +23,5 @@ NerdaxeGaiaPro::NerdaxeGaiaPro() : NerdaxeGaia()
     m_defaultAsicFrequency = m_asicFrequency = 440;
     m_defaultAsicVoltageMillis = m_asicVoltageMillis = 1020;
 
-    // Der Gaia-Konstruktor setzt das Display-Theme nur unter NERDAXEGAIA.
-    m_theme = new ThemeNerdaxegaia();
+    // Display-Theme: setzt der Gaia-Konstruktor (NERDAXEGAIA und NERDAXEGAIAPRO).
 }

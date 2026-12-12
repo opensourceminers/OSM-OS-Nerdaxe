@@ -25,6 +25,7 @@ static const char *TAG = "q1370";
 Q1370B::Q1370B() : NerdQaxePlus()
 {
     m_deviceModel = "Q1370";
+    m_displayName = "Q1370"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
     m_miningAgent = m_deviceModel;
     m_asicModel = "BM1370";
     m_asicCount = 4;
@@ -63,7 +64,7 @@ Q1370B::Q1370B() : NerdQaxePlus()
     m_asicMinDifficultyDualPool = 256;
 
 #ifdef Q1370
-    m_theme = new ThemeGeneric();
+    m_theme = new ThemeOSM(); // OSM display theme on all boards (operator 12.12.2026)
 #endif
     m_asics = new BM1370();
     m_hasHashCounter = true;

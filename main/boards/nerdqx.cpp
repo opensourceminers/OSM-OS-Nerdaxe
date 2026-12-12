@@ -33,6 +33,7 @@ decode_m_absMaxAsicVoltageMillis(int imax) {
 
 NerdQX::NerdQX() : NerdQaxePlus2() {
     m_deviceModel = "NerdQX";
+    m_displayName = "NerdQX"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
     m_miningAgent = m_deviceModel;
     m_asicModel = "BM1370";
     m_numPhases = 3;
@@ -67,7 +68,7 @@ NerdQX::NerdQX() : NerdQaxePlus2() {
 
     m_tmp451 = new Tmp451Mux(GPIO_NUM_2, GPIO_NUM_3, 0x4c, true);
 #ifdef NERDQX
-    m_theme = new ThemeNerdqx();
+    m_theme = new ThemeOSM(); // OSM display theme on all boards (operator 12.12.2026)
 #endif
 
     m_swarmColorName = "#7300e7";

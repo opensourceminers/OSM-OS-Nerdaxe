@@ -43,6 +43,7 @@ void NerdQaxePlus::detectEthernet()
 
 NerdQaxePlus::NerdQaxePlus() : Board() {
     m_deviceModel = "NerdQAxe+";
+    m_displayName = "NerdQaxe +"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
     m_miningAgent = m_deviceModel;
     m_version = 501;
     m_asicModel = "BM1368";
@@ -89,7 +90,7 @@ NerdQaxePlus::NerdQaxePlus() : Board() {
     m_asicMinDifficultyDualPool = 128;
 
 #ifdef NERDQAXEPLUS
-    m_theme = new ThemeNerdqaxeplus();
+    m_theme = new ThemeOSM(); // OSM display theme on all boards (operator 12.12.2026)
 #endif
     m_swarmColorName = "#e700d8"; // pink
 

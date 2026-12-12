@@ -31,6 +31,11 @@ GRAY = (139, 148, 158)
 WHITE = (230, 237, 243)
 S = 4
 
+# Anzeigenamen aller Boards (Board::m_displayName); die Felder für den Gerätenamen müssen den längsten fassen
+DEVICE_NAMES = ["Nexus S1", "Nerdaxe", "Nerdaxe Gamma", "Nerdaxe Gaia", "Gaia Copper Pro", "NerdQaxe +", "NerdQaxe ++",
+                "NerdOctaxe", "NerdOctaxe +", "NerdHaxe Gamma", "NerdEKO", "NerdQX", "Q1370", "Q1373"]
+LONGEST_NAME = "NerdHaxe Gamma"  # in osm_font_13 der breiteste; check() prüft alle DEVICE_NAMES
+
 FONTS = {}
 FONT_DIR = os.path.join(HERE, "..", "fonts_osm")
 
@@ -148,9 +153,11 @@ class Screen:
         """Label-Breite reicht für das Beispiel?"""
         msgs = []
         for member, x, y, w, align, size, color, sample in self.labels:
-            tw = font(size).width(sample)
-            if tw > w:
-                msgs.append(f'{self.name}: {member} "{sample}" {tw} px > Feld {w} px')
+            samples = DEVICE_NAMES if sample == LONGEST_NAME else [sample]
+            for t in samples:
+                tw = font(size).width(t)
+                if tw > w:
+                    msgs.append(f'{self.name}: {member} "{t}" {tw} px > Feld {w} px')
         return msgs
 
     def c_code(self):
@@ -169,7 +176,7 @@ def initscreen2():
     sc.texts.clear(); sc.icons.clear()
     width = right
     sc.logo((320 - width) // 2, 34, 54, 20)
-    sc.label('lbInitDevice', 60, 104, 200, 'center', 16, GRAY, 'Nexus S1')
+    sc.label('lbInitDevice', 60, 104, 200, 'center', 16, GRAY, LONGEST_NAME)
     sc.text(60, 140, "opensourceminers.de", 11, GRAY, 200, 'center')
     sc.d.rectangle([0, sc.s(166), sc.s(320), sc.s(170)], fill=ORANGE)
     return sc
@@ -178,7 +185,7 @@ def initscreen2():
 def splashscreen2():
     sc = Screen('splashscreen2')
     sc.topbar()
-    sc.label('lbSplashDevice', 24, 6, 120, 'left', 13, WHITE, 'Nexus S1')
+    sc.label('lbSplashDevice', 24, 6, 160, 'left', 13, WHITE, LONGEST_NAME)
     sc.card(4, 26, 212, 166)
     sc.card(216, 26, 316, 166)
     sc.logo(14, 38, 42, 16)
@@ -221,9 +228,9 @@ def portalscreen():
 def miningscreen2():
     sc = Screen('miningscreen2')
     sc.topbar()
-    sc.label('lbMiningDevice', 24, 6, 76, 'left', 13, WHITE, 'Nexus S1')
-    sc.label('ui_lbIP', 100, 6, 120, 'center', 11, GRAY, '192.168.20.96')
-    sc.label('ui_lbASIC', 222, 6, 72, 'right', 11, GRAY, 'BM1373')
+    sc.label('lbMiningDevice', 24, 6, 124, 'left', 13, WHITE, LONGEST_NAME)
+    sc.label('ui_lbIP', 150, 6, 98, 'center', 11, GRAY, '192.168.100.100')
+    sc.label('ui_lbASIC', 250, 6, 44, 'right', 11, GRAY, 'BM1373')
     # Zeile A (26..86): Hashrate mittig als Block "Zahl TH/s" | Temperatur und Lüfter
     sc.card(4, 26, 196, 86)
     sc.caption(12, 31, "HASHRATE")

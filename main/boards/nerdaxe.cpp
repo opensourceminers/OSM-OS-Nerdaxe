@@ -33,6 +33,7 @@ static const char* TAG="nerdaxe";
 
 NerdAxe::NerdAxe() : Board() {
     m_deviceModel = "NerdAxe";
+    m_displayName = "Nerdaxe"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
     m_miningAgent = m_deviceModel;
     m_version = 204;
     m_asicModel = "BM1366";
@@ -66,7 +67,7 @@ NerdAxe::NerdAxe() : Board() {
     m_asicMinDifficultyDualPool = 32;
 
 #ifdef NERDAXE
-    m_theme = new ThemeNerdaxe();
+    m_theme = new ThemeOSM(); // OSM display theme on all boards (operator 12.12.2026)
 #endif
 
     m_swarmColorName = "#e7cf00"; // yellow

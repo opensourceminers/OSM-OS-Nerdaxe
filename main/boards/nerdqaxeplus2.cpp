@@ -14,6 +14,7 @@ static constexpr uint16_t FAN_MODE_PID = 2;
 
 NerdQaxePlus2::NerdQaxePlus2() : NerdQaxePlus() {
     m_deviceModel = "NerdQAxe++";
+    m_displayName = "NerdQaxe ++"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
     m_miningAgent = m_deviceModel;
     m_asicModel = "BM1370";
     m_asicCount = 4;
@@ -47,7 +48,7 @@ NerdQaxePlus2::NerdQaxePlus2() : NerdQaxePlus() {
     m_asicMinDifficultyDualPool = 256;
 
 #ifdef NERDQAXEPLUS2
-    m_theme = new ThemeNerdqaxeplus2();
+    m_theme = new ThemeOSM(); // OSM display theme on all boards (operator 12.12.2026)
 #endif
     m_asics = new BM1370();
     m_hasHashCounter = true;

@@ -6,6 +6,7 @@ static const char* TAG="nerdhaxegamma";
 
 NerdHaxeGamma::NerdHaxeGamma() : NerdQaxePlus2() {
     m_deviceModel = "NerdHaxe-γ";
+    m_displayName = "NerdHaxe Gamma"; // OSM display theme: name on the display (deviceModel stays for flasher and updates)
     m_miningAgent = m_deviceModel;
     m_asicModel = "BM1370";
     m_asicCount = 6;
@@ -28,7 +29,7 @@ NerdHaxeGamma::NerdHaxeGamma() : NerdQaxePlus2() {
     m_asicMinDifficultyDualPool = 256;
 
 #ifdef NERDHAXEGAMMA
-    m_theme = new ThemeNerdhaxegamma();
+    m_theme = new ThemeOSM(); // OSM display theme on all boards (operator 12.12.2026)
 #endif
 
     m_swarmColorName = "#00e7e2";  // cyan

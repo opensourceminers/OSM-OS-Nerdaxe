@@ -39,8 +39,10 @@ Geändert sind die Auslieferungseinstellungen und einige Schutz- und Komfortfunk
   - Beim ersten Start nach der Hersteller-Firmware ersetzt die Firmware deren Pool-, Lüfter- und Schutzwerte durch
     die OSM-Standards; WLAN und Best Diff bleiben, eine gespeicherte Gesamtspannung wird auf den Wert je Chip
     umgerechnet. Hostname `Nexus-S1`, Hotspot zur WLAN-Einrichtung `Nexus-S1_XXXX`, Name auf dem Display „Nexus S1“.
-- **OSM-Display-Theme** (Nexus S1): eigene Bildschirme im OSM-Stil mit Open Sans, Hashrate in TH/s und
-  Spenden-QR-Code zu Open Source Miners. Hintergründe und Positionen entstehen aus einer Beschreibung
+- **OSM-Display-Theme** (alle Nerd-Geräte): eigene Bildschirme im OSM-Stil mit Open Sans, Hashrate in TH/s und
+  Spenden-QR-Code zu Open Source Miners. Auf dem Display steht der Gerätename wie im Flasher, z. B.
+  „Nerdaxe Gaia“, „Gaia Copper Pro“, „NerdQaxe ++“ oder „NerdOctaxe“; der Modellname für Flasher und
+  Updates bleibt unverändert. Hintergründe und Positionen entstehen aus einer Beschreibung
   (`main/displays/images/Converter Tool/make_osm_theme.py`).
 - Versionen: `v<NerdOS-Version>.<Zähler>-osm`, z. B. `v1.1.3.4-osm`.
 
