@@ -36,10 +36,8 @@ class PowerManagementTask {
     FanController m_fanController;
     Board* m_board = nullptr;
 
-    // OSM current guard (see checkCurrentGuard())
-    int m_currentGuardSamples = 0;
+    // OSM regulator shutdown watch (see checkCurrentGuard())
     int m_vrOffSamples = 0;
-    uint64_t m_lastGuardStepUs = 0;
     float m_lastIout = 0.0f;
 
     // OSM temperature guard (see checkTempGuard())

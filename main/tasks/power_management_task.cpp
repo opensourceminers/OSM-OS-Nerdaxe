@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <math.h>
 
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -18,11 +20,12 @@
 
 #define POLL_RATE 2000
 
-// OSM current guard: samples are POLL_RATE apart
-#define CURRENT_GUARD_SAMPLES 3                    // 6 s above the guard before stepping down
-#define CURRENT_GUARD_HOLDOFF_US sec_to_us(10)     // let a new frequency take effect before the next step
+// OSM regulator shutdown watch: samples are POLL_RATE apart
 #define VR_OFF_SAMPLES 2                           // 4 s of collapsed Vcore = regulator latched off
 #define VR_OFF_VOLTS 0.1f
+#define VR_TRIPS_BEFORE_STEP 3                     // the 3rd shutdown within the window steps down
+#define VR_TRIP_WINDOW_US sec_to_us(3600)
+#define VR_TRIP_MAGIC 0x4F534D54u                  // "OSMT"
 
 // OSM temperature guard
 #define TEMP_GUARD_SAMPLES 5                       // 10 s above the limit before stepping down
@@ -44,6 +47,38 @@
 #define AO_BLOCK_TRIP_US sec_to_us(24 * 3600)      // the regulator latched off on it
 
 static const char *TAG = "power_management";
+
+// OSM: regulator shutdowns are counted across the restart that clears them. RTC
+// memory keeps its content over software resets (esp_restart, panic, watchdog),
+// not over power loss. elapsedBaseUs + esp_timer_get_time() = runtime since the
+// first shutdown of the window; the shutdown handler carries it over a restart.
+struct VrTripLog {
+    uint32_t magic;
+    uint32_t count;
+    int64_t elapsedBaseUs;
+};
+static RTC_NOINIT_ATTR VrTripLog s_vrTrips;
+
+static void vrTripsCarryUptime()
+{
+    if (s_vrTrips.magic == VR_TRIP_MAGIC && s_vrTrips.count) {
+        s_vrTrips.elapsedBaseUs += esp_timer_get_time();
+    }
+}
+
+static void vrTripsInit()
+{
+    esp_reset_reason_t reason = esp_reset_reason();
+    if (s_vrTrips.magic != VR_TRIP_MAGIC || reason == ESP_RST_POWERON || reason == ESP_RST_BROWNOUT ||
+        reason == ESP_RST_UNKNOWN || reason == ESP_RST_EXT) {
+        s_vrTrips = {VR_TRIP_MAGIC, 0, 0};
+    }
+    if (s_vrTrips.count) {
+        ESP_LOGW(TAG, "regulator shut down %lu time(s) in the last %lld min", (unsigned long) s_vrTrips.count,
+                 (long long) (s_vrTrips.elapsedBaseUs / 60000000LL));
+    }
+    esp_register_shutdown_handler(vrTripsCarryUptime);
+}
 
 // #define MEASURE_LOOP_TIME
 
@@ -172,68 +207,68 @@ bool PowerManagementTask::lowerAsicFrequency()
 
 // OSM: Some regulators (TPS546 on the Gaia) latch off at their over-current limit
 // without reporting a fault: Vcore drops to 0 V and the miner idles at a few watts
-// until a restart. The current for one frequency differs by several amps between
-// boards, so no single default fits all of them. Step the frequency down before
-// the limit; if the regulator latched off anyway, save a lower frequency and
-// restart, which clears the latch.
+// until a restart. A restart clears the latch, so restart with the same settings.
+// Only when the regulator shuts down VR_TRIPS_BEFORE_STEP times within an hour, the
+// board cannot run this frequency: save one step lower and restart.
+// (Until v1.1.3.9-osm a current guard also stepped down 2 A before the limit; that
+// cost Copper Pros the 440 MHz they run fine at, so it was removed.)
 void PowerManagementTask::checkCurrentGuard(float vout, float iout)
 {
-    float guardA = m_board->getCurrentGuardA();
-    if (guardA <= 0.0f || m_shutdown || !m_board->isInitialized() ||
+    (void) iout;
+    if (m_board->getCurrentGuardA() <= 0.0f || m_shutdown || !m_board->isInitialized() ||
         SYSTEM_MODULE.getBoardError() != Board::Error::NONE) {
-        m_currentGuardSamples = 0;
         m_vrOffSamples = 0;
         return;
     }
 
-    int frequency = m_board->getAsicFrequency();
     float vset = (float) m_board->getAsicVoltageMillis() / 1000.0f;
+    if (!(vset > 0.5f && vout < VR_OFF_VOLTS)) {
+        m_vrOffSamples = 0;
+        return;
+    }
+    if (++m_vrOffSamples < VR_OFF_SAMPLES) {
+        return;
+    }
 
-    if (vset > 0.5f && vout < VR_OFF_VOLTS) {
-        if (++m_vrOffSamples < VR_OFF_SAMPLES) {
-            return;
-        }
-        bool lowered = lowerAsicFrequency();
-        ESP_LOGE(TAG, "current guard: regulator shut down at %d MHz (vout %.2f V), %s", frequency, vout,
-                 lowered ? "restarting one frequency step lower" : "already at the lowest frequency");
-        SYSTEM_MODULE.setBoardError(Board::Error::IOUT_OC_FAULT, (uint32_t) frequency);
-        if (lowered && Config::isAutoOptimizeEnabled() && !m_board->getAutoOptimizeSteps().empty()) {
-            // the optimizer must not try this step again right after the restart
-            Config::setAutoOptimizeTripMhz((uint16_t) frequency);
-        }
-        if (lowered) {
-            // the flush task writes the new frequency after ~100 ms
-            Config::flush();
-            vTaskDelay(pdMS_TO_TICKS(1000));
-            restart();
-        }
-        return;
-    }
-    m_vrOffSamples = 0;
-
-    if (iout <= guardA) {
-        m_currentGuardSamples = 0;
-        return;
-    }
-    if (++m_currentGuardSamples < CURRENT_GUARD_SAMPLES) {
-        return;
-    }
-    uint64_t now = esp_timer_get_time();
-    if (m_lastGuardStepUs && now - m_lastGuardStepUs < CURRENT_GUARD_HOLDOFF_US) {
-        return;
-    }
-    m_lastGuardStepUs = now;
-    m_currentGuardSamples = 0;
-
+    int frequency = m_board->getAsicFrequency();
     int voltage = m_board->getAsicVoltageMillis();
-    if (lowerAsicFrequency()) {
-        Config::flush();
-        ESP_LOGW(TAG, "current guard: iout %.2f A above %.1f A, %d MHz / %d mV -> %d MHz / %d mV (saved)", iout, guardA,
-                 frequency, voltage, m_board->getAsicFrequency(), m_board->getAsicVoltageMillis());
+    SYSTEM_MODULE.setBoardError(Board::Error::IOUT_OC_FAULT, (uint32_t) frequency);
+
+    // the auto-optimizer probes its steps: step down at once, it must not retry this one
+    bool optimizer = Config::isAutoOptimizeEnabled() && !m_board->getAutoOptimizeSteps().empty();
+
+    int64_t now = (int64_t) esp_timer_get_time();
+    if (s_vrTrips.magic == VR_TRIP_MAGIC && s_vrTrips.count && s_vrTrips.elapsedBaseUs + now <= (int64_t) VR_TRIP_WINDOW_US) {
+        s_vrTrips.count++;
     } else {
-        ESP_LOGW(TAG, "current guard: iout %.2f A above %.1f A, already at the lowest frequency %d MHz", iout, guardA,
-                 frequency);
+        s_vrTrips = {VR_TRIP_MAGIC, 1, -now};
     }
+
+    if (!optimizer && s_vrTrips.count < VR_TRIPS_BEFORE_STEP) {
+        ESP_LOGE(TAG, "regulator shut down at %d MHz / %d mV (vout %.2f V), shutdown %lu of %d within an hour: "
+                      "restarting with the same settings", frequency, voltage, vout, (unsigned long) s_vrTrips.count,
+                 VR_TRIPS_BEFORE_STEP);
+        restart();
+        return;
+    }
+
+    bool lowered = lowerAsicFrequency();
+    if (!lowered) {
+        // stays off with "CURRENT PROTECTION" on the display, as before
+        ESP_LOGE(TAG, "regulator shut down at %d MHz (vout %.2f V), already at the lowest frequency", frequency, vout);
+        return;
+    }
+    ESP_LOGE(TAG, "regulator shut down at %d MHz / %d mV (vout %.2f V) %lu times within an hour: "
+                  "%d MHz / %d mV saved, restarting", frequency, voltage, vout, (unsigned long) s_vrTrips.count,
+             m_board->getAsicFrequency(), m_board->getAsicVoltageMillis());
+    s_vrTrips.count = 0;
+    if (optimizer) {
+        Config::setAutoOptimizeTripMhz((uint16_t) frequency);
+    }
+    // the flush task writes the new frequency after ~100 ms
+    Config::flush();
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    restart();
 }
 
 // OSM: chip temperature at which the temperature guard steps down; 0 = no guard.
@@ -645,6 +680,8 @@ void PowerManagementTask::requestChipTemps()
 void PowerManagementTask::task()
 {
     m_board = SYSTEM_MODULE.getBoard();
+
+    vrTripsInit();
 
     // use manual invert polarity setting
     bool invert = m_board->isInvertFanPolarityEnabled();

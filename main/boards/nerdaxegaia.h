@@ -46,12 +46,14 @@ class NerdaxeGaia : public NerdAxe {
     virtual bool hasEthernet() override { return m_hasEth; }
     virtual const EthPins *getEthPins() override;
 
-    // OSM: the TPS546 latches off at m_tpsOcFaultA without a fault report, and the
-    // current needed for one frequency differs by several amps between boards.
-    // Step the frequency down 2 A before the limit.
+    // OSM: the TPS546 latches off at m_tpsOcFaultA without a fault report. The power
+    // management restarts it (and steps down after repeated shutdowns); the
+    // auto-optimizer keeps 2 A below the limit. No step-down before the limit
+    // (since v1.1.3.10-osm).
     virtual float getCurrentGuardA() override { return m_tpsOcFaultA - 2.0f; }
 
-    // OSM: on three Copper Pro (2026-12-03) 400/980, 420/1000, 440/1020, 450/1030
+    // OSM: frequency/voltage pairs when stepping down after regulator shutdowns.
+    // On three Copper Pro (2026-12-03) 400/980, 420/1000, 440/1020, 450/1030
     // and 460/1040 ran stable, about frequency + 580 mV; 440/1000 already lost
     // 2-6 % hashrate. Not below the Gaia's stock 940 mV.
     virtual int getCurrentGuardVoltageMillis(int frequency) override

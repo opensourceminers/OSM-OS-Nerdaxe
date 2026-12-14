@@ -187,16 +187,16 @@ public:
         return Error::NONE;
     }
 
-    // OSM: regulator output current above which the power management steps the
-    // ASIC frequency down (0 = guard off). For regulators that latch off at
-    // their over-current limit without reporting a fault.
+    // OSM: for regulators that latch off at their over-current limit without
+    // reporting a fault: current the auto-optimizer keeps its distance to; > 0 also
+    // turns on the restart after such a shutdown (see checkCurrentGuard()). 0 = off.
     virtual float getCurrentGuardA()
     {
         return 0.0f;
     }
 
-    // OSM: core voltage that belongs to a frequency the current guard steps down
-    // to (0 = keep the voltage). The guard only ever lowers the voltage with it.
+    // OSM: core voltage that belongs to a frequency stepped down to after repeated
+    // regulator shutdowns (0 = keep the voltage). Only ever lowers the voltage.
     virtual int getCurrentGuardVoltageMillis(int frequency)
     {
         return 0;
