@@ -131,7 +131,7 @@ export class HomeComponent implements AfterViewChecked, OnInit, OnDestroy {
   // CSS vars for meter bars (kept in sync with HOME_CFG)
   @HostBinding('style.--bar-fill') barFill: string = this.hashrateColor;
   @HostBinding('style.--bar-track') barTrack: string = HOME_CFG.colors.chartGridColor;
-  @HostBinding('style.--asic-temp-pill') asicTempPill: string = HOME_CFG.colors.asicTemp;
+  @HostBinding('style.--asic-temp-pill') asicTempPill: string = '#C84847'; // OSM: limits and rejected shares stay red, only the curve is gray
 
   // DOM hook: special-case bar fills without complicating templates
   private currentInputBarMaxWanted: boolean = false;

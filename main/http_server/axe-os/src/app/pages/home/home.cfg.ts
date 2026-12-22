@@ -347,9 +347,9 @@ export interface HomeCfg {
     textFallback: '#e5e7eb',
 
     /** Dataset base colors (centralized so visuals can be tweaked in one place). */
-    hashrateBase: '#a564f6',
+    hashrateBase: '#ff6500', // OSM: orange as on the display
     vregTemp: '#2DA8B7',
-    asicTemp: '#C84847',
+    asicTemp: '#8a8a8a', // OSM: gray, red is too close to the orange
 
     /** Value pills defaults */
     pillsText: '#ffffff',
@@ -590,9 +590,9 @@ export const HOME_CFG: HomeCfg = {
   colors: {
     chartGridColor: '#80808040',
     textFallback: '#e5e7eb',
-    hashrateBase: '#a564f6',
+    hashrateBase: '#ff6500', // OSM: orange as on the display
     vregTemp: '#2DA8B7',
-    asicTemp: '#C84847',
+    asicTemp: '#8a8a8a', // OSM: gray, red is too close to the orange
     pillsText: '#ffffff',
     pillsDebugStroke: '#ff00ff',
   },

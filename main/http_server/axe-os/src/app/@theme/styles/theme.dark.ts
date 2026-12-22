@@ -1,19 +1,19 @@
 import { NbJSThemeOptions, DARK_THEME as baseTheme } from '@nebular/theme';
 
-// OSM: GitHub-artige Neutraltöne + Orange als Basisfarbe für die Charts
+// OSM: neutrale Grautöne + Orange als Basisfarbe für die Charts
 const baseThemeVariables = {
   ...baseTheme.variables,
-  primary: '#f7931a',
-  bg: '#161b22',
-  bg2: '#10151b',
-  bg3: '#0d1117',
-  bg4: '#010409',
-  border: '#161b22',
-  border2: '#21262d',
-  border3: '#30363d',
-  border4: '#30363d',
-  border5: '#484f58',
-  separator: '#21262d',
+  primary: '#ff6500',
+  bg: '#181818',
+  bg2: '#141414',
+  bg3: '#0e0e0e',
+  bg4: '#000000',
+  border: '#181818',
+  border2: '#262626',
+  border3: '#333333',
+  border4: '#333333',
+  border5: '#525252',
+  separator: '#262626',
 };
 
 export const DARK_THEME = {
