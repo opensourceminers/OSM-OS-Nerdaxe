@@ -24,6 +24,7 @@
 
 #include "nvs_config.h"
 #include "displayDriver.h"
+#include "history.h"
 
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 
@@ -79,6 +80,11 @@ void DisplayDriver::loadSettings() {
     m_tempControlMode = SYSTEM_MODULE.getBoard()->getFanMode(0);
     m_fanSpeed = Config::getFanSpeed();
     m_showFoundBlockEnabled = Config::isShowBlockFoundEnabled();
+
+    // OSM: normal main screen or the large hashrate
+    if (m_ui && m_ui->m_osm && m_ui->selectOsmMainScreen(Config::isLargeHashrateView()) && m_state == UiState::Mining) {
+        safe_screen_change(m_ui->ui_MiningScreen, LV_SCR_LOAD_ANIM_NONE, 0, 0);
+    }
 
     // when setting was changed, turn on the display LED
     if (!m_isAutoScreenOffEnabled) {
@@ -242,11 +248,19 @@ void DisplayDriver::refreshScreen(void) {
 void DisplayDriver::showError(const char *error_message, uint32_t error_code) {
     PThreadGuard lock(m_lvglMutex);
     // hide the overlay and free the memory in case it was open
+    const bool isNew = m_ui->ui_errOverlayContainer == nullptr;
     m_ui->hideErrorOverlay();
 
     // now show the (new) error overlay
     m_ui->showErrorOverlay(error_message, error_code);
     m_isActiveOverlay = true;
+
+    // OSM: the fault page belongs to the main screen, leave the other pages for it once
+    if (isNew && m_ui->isOsmTheme() &&
+        (m_state == UiState::BlockHunt || m_state == UiState::BTCScreen || m_state == UiState::GlobalStats ||
+         m_state == UiState::SettingsScreen)) {
+        enterState(UiState::Mining, now_us());
+    }
     refreshScreen();
 }
 
@@ -338,11 +352,17 @@ bool DisplayDriver::enterState(UiState s, int64_t now)
         ESP_LOGI(TAG, "enter state mining");
         if (m_ui->ui_Splash2) { lv_obj_clean(m_ui->ui_Splash2); m_ui->ui_Splash2 = NULL; }
         enableLvglAnimations(true);
-        if (previousState == UiState::GlobalStats) {
+        if (previousState == (m_ui->isOsmTheme() ? UiState::SettingsScreen : UiState::GlobalStats)) {
             safe_screen_change(m_ui->ui_MiningScreen, LV_SCR_LOAD_ANIM_MOVE_LEFT, 350, 0);
         } else {
             safe_screen_change(m_ui->ui_MiningScreen, LV_SCR_LOAD_ANIM_FADE_ON, 500, 0);
         }
+        break;
+
+    case UiState::BlockHunt:
+        ESP_LOGI(TAG, "enter state block hunt");
+        enableLvglAnimations(true);
+        safe_screen_change(m_ui->ui_HuntScreen, LV_SCR_LOAD_ANIM_MOVE_LEFT, 350, 0);
         break;
 
     case UiState::SettingsScreen:
@@ -383,6 +403,25 @@ bool DisplayDriver::enterState(UiState s, int64_t now)
 }
 
 
+DisplayDriver::UiState DisplayDriver::nextPage() const
+{
+    const bool osm = m_ui->isOsmTheme();
+    switch (m_state) {
+    case UiState::Mining:
+        return osm ? UiState::BlockHunt : UiState::SettingsScreen;
+    case UiState::BlockHunt:
+        return UiState::BTCScreen;
+    case UiState::SettingsScreen:
+        return osm ? UiState::Mining : UiState::BTCScreen;
+    case UiState::BTCScreen:
+        return UiState::GlobalStats;
+    case UiState::GlobalStats:
+        return osm ? UiState::SettingsScreen : UiState::Mining;
+    default:
+        return UiState::Mining;
+    }
+}
+
 void DisplayDriver::updateState(int64_t now, bool btn1Press, bool btn2Press, bool btnBothLongPress)
 {
     const int ms = elapsed_ms(m_stateStart_us, now);
@@ -422,9 +461,17 @@ void DisplayDriver::updateState(int64_t now, bool btn1Press, bool btn2Press, boo
         }
         if (btn1Press) {
             APIs_FETCHER.enableFetching();
-            enterState(UiState::SettingsScreen, now);
+            enterState(nextPage(), now);
         } else {
             enterState(UiState::Mining, now);
+        }
+        break;
+    case UiState::BlockHunt:
+        if (ledControl(btn1Press, btn2Press)) {
+            break;
+        }
+        if (btn1Press) {
+            enterState(nextPage(), now);
         }
         break;
     case UiState::SettingsScreen:
@@ -432,7 +479,7 @@ void DisplayDriver::updateState(int64_t now, bool btn1Press, bool btn2Press, boo
             break;
         }
         if (btn1Press) {
-            enterState(UiState::BTCScreen, now);
+            enterState(nextPage(), now);
             APIs_FETCHER.enableFetching();
         }
         break;
@@ -441,7 +488,7 @@ void DisplayDriver::updateState(int64_t now, bool btn1Press, bool btn2Press, boo
             break;
         }
         if (btn1Press) {
-            enterState(UiState::GlobalStats, now);
+            enterState(nextPage(), now);
         }
         break;
     case UiState::GlobalStats:
@@ -449,7 +496,7 @@ void DisplayDriver::updateState(int64_t now, bool btn1Press, bool btn2Press, boo
             break;
         }
         if (btn1Press) {
-            enterState(UiState::Mining, now);
+            enterState(nextPage(), now);
         }
         break;
     case UiState::ShowQR:
@@ -840,15 +887,7 @@ void DisplayDriver::updateHashrate(System *module, StratumManager* manager, floa
     float hr = SYSTEM_MODULE.getCurrentHashrate() / 1000.0f;
     float efficiency = (hr > 0) ? power / hr : 10000.0f;
     float hashrate = SYSTEM_MODULE.getCurrentHashrate();
-    // OSM theme: TH/s with two decimals (the unit is part of the background)
-    auto fmtHr = [this](char *buf, int len, float h) {
-        if (m_ui->isOsmTheme()) {
-            snprintf(buf, len, "%.2f", h / 1000.0f);
-        } else {
-            formatHashrate(buf, len, h);
-        }
-    };
-    fmtHr(strData, sizeof(strData), hashrate);
+    formatHashrate(strData, sizeof(strData), hashrate);
 
     lv_label_set_text(m_ui->ui_lbHashrate, strData);    // Update hashrate
 
@@ -856,7 +895,7 @@ void DisplayDriver::updateHashrate(System *module, StratumManager* manager, floa
     if (manager && manager->isDualPool()) {
         auto *m = static_cast<StratumManagerDualPool*>(manager);
         float activeHashrate = m->getActivePoolHashrate(pool);
-        fmtHr(strDataActive, sizeof(strDataActive), activeHashrate);
+        formatHashrate(strDataActive, sizeof(strDataActive), activeHashrate);
         lv_label_set_text(m_ui->ui_lbHashrateSet, strDataActive); // Update hashrate
     }
 
@@ -866,10 +905,10 @@ void DisplayDriver::updateHashrate(System *module, StratumManager* manager, floa
 
     lv_label_set_text(m_ui->ui_lblHashPrice, strData);  // Update hashrate
 
-    snprintf(strData, sizeof(strData), m_ui->isOsmTheme() ? "%.1f J/TH" : "%.1f", efficiency);
+    snprintf(strData, sizeof(strData), "%.1f", efficiency);
     lv_label_set_text(m_ui->ui_lbEficiency, (efficiency < 10000.0f) ? strData : "n/a"); // Update eficiency label
 
-    snprintf(strData, sizeof(strData), m_ui->isOsmTheme() ? "%.1f W" : "%.3fW", power);
+    snprintf(strData, sizeof(strData), "%.3fW", power);
     lv_label_set_text(m_ui->ui_lbPower, strData); // Actualiza el label
 }
 
@@ -908,11 +947,7 @@ void DisplayDriver::updateTime(System *module)
     int uptime_in_minutes = remaining_seconds / 60;
     int current_seconds = remaining_seconds % 60;
 
-    if (m_ui->isOsmTheme()) {
-        snprintf(strData, sizeof(strData), "%dd %02d:%02d", uptime_in_days, uptime_in_hours, uptime_in_minutes);
-    } else {
-        snprintf(strData, sizeof(strData), "%dd %ih %im %is", uptime_in_days, uptime_in_hours, uptime_in_minutes, current_seconds);
-    }
+    snprintf(strData, sizeof(strData), "%dd %ih %im %is", uptime_in_days, uptime_in_hours, uptime_in_minutes, current_seconds);
     lv_label_set_text(m_ui->ui_lbTime, strData); // Update label
 }
 
@@ -920,8 +955,8 @@ void DisplayDriver::updateCurrentSettings(int pool)
 {
     PThreadGuard lock(m_lvglMutex);
     char strData[20];
-    if (m_ui->ui_SettingsScreen == NULL || !STRATUM_MANAGER)
-        return;
+    if (m_ui->isOsmTheme() || m_ui->ui_SettingsScreen == NULL || !STRATUM_MANAGER)
+        return; // OSM: updateOsmScreens()
 
     Board *board = SYSTEM_MODULE.getBoard();
 
@@ -1011,10 +1046,137 @@ void DisplayDriver::updateGlobalMiningStats(void)
     lv_label_set_text(m_ui->ui_lblhighFee, strData); // Update label
 }
 
+// OSM: hashrate curve and average of the last hour from the 5 s samples
+void DisplayDriver::updateOsmHistory()
+{
+    static constexpr int SAMPLES = 3600 * 1000 / HR_INTERVAL;
+    static constexpr int RAMP_SAMPLES = 60 * 1000 / HR_INTERVAL; // the 1 min average rises from 0 after the start
+    static constexpr int POINTS = OsmData::SPARK_POINTS;
+
+    m_osmData.spark = m_osmSpark;
+    m_osmData.hashrate1h = 0;
+    std::fill(m_osmSpark, m_osmSpark + POINTS, -1.0f);
+
+    History *history = SYSTEM_MODULE.getHistory();
+    if (!history || !history->isAvailable()) {
+        return;
+    }
+
+    history->lock();
+    const int num = history->getNumSamples();
+    const int first = std::max(0, num - SAMPLES);
+
+    // average without the time before the first hash
+    double sum = 0.0;
+    for (int i = first; i < num; i++) {
+        uint32_t rate = history->getRateSample(i); // GH/s * 1024
+        if (m_osmFirstHash < 0 && rate) {
+            m_osmFirstHash = i;
+        }
+        sum += rate / 1024.0;
+    }
+    const int start = m_osmFirstHash < 0 ? num : std::max(first, m_osmFirstHash);
+    if (num - start >= RAMP_SAMPLES) {
+        m_osmData.hashrate1h = (float) (sum / (num - start));
+    }
+
+    // newest sample at the right edge
+    const int curveStart = m_osmFirstHash < 0 ? num : std::max(first, m_osmFirstHash + RAMP_SAMPLES);
+    for (int x = 0; x < POINTS; x++) {
+        int from = num - SAMPLES + x * SAMPLES / POINTS;
+        int to = num - SAMPLES + (x + 1) * SAMPLES / POINTS;
+        float s = 0.0f;
+        int n = 0;
+        for (int i = std::max(from, curveStart); i < to; i++) {
+            s += history->getHashrate1mSample(i);
+            n++;
+        }
+        if (n) {
+            m_osmSpark[x] = s / n;
+        }
+    }
+    history->unlock();
+}
+
+// OSM: read all values and show them, called every 5 s with m_lvglMutex held
+void DisplayDriver::updateOsmScreens(int pool)
+{
+    OsmData &d = m_osmData;
+    Board *board = SYSTEM_MODULE.getBoard();
+
+    d.hashrate = SYSTEM_MODULE.getCurrentHashrate();
+    updateOsmHistory();
+
+    d.chipTemp = POWER_MANAGEMENT_MODULE.getChipTempMax();
+    d.chipTempLimit = Config::getOverheatTemp() ? Config::getOverheatTemp() : 90;
+    d.vrTemp = POWER_MANAGEMENT_MODULE.getVRTemp();
+    d.fanRpm = POWER_MANAGEMENT_MODULE.getFanRPM(0);
+    d.fanPercent = POWER_MANAGEMENT_MODULE.getFanPerc(0);
+    d.fan2Rpm = board->getNumFans() > 1 ? POWER_MANAGEMENT_MODULE.getFanRPM(1) : -1;
+    d.power = POWER_MANAGEMENT_MODULE.getPower();
+    d.vin = POWER_MANAGEMENT_MODULE.getVoltage() / 1000.0f;
+    d.iin = POWER_MANAGEMENT_MODULE.getCurrent() / 1000.0f;
+    d.vcoreMv = (int) (board->getVout() * 1000.0f);
+    d.frequency = board->getAsicFrequency();
+    d.uptime = (uint32_t) ((esp_timer_get_time() - SYSTEM_MODULE.getStartTime()) / 1000000);
+    if (d.net == OsmData::Net::Wifi) {
+        d.rssi = SYSTEM_MODULE.get_wifi_rssi();
+    }
+
+    d.showPool = STRATUM_MANAGER != nullptr; // a CAN slave gets its jobs from the master
+    if (STRATUM_MANAGER) {
+        d.poolConnected = STRATUM_MANAGER->isAnyConnected();
+        d.bestDiff = STRATUM_MANAGER->getBestDiff();
+        d.sessionDiff = STRATUM_MANAGER->getBestSessionDiff();
+        d.networkDiff = STRATUM_MANAGER->getNetworkDifficulty();
+        d.shares = STRATUM_MANAGER->getSharesAccepted();
+        d.blocksFound = STRATUM_MANAGER->getTotalFoundBlocks();
+        if (STRATUM_MANAGER->isDualPool()) {
+            // both pools take turns on the details page
+            static_cast<StratumManagerDualPool *>(STRATUM_MANAGER)->getPoolHost(pool, m_osmPoolHost, sizeof(m_osmPoolHost));
+            PingTask *ping = STRATUM_MANAGER->getPingTask(pool);
+            d.pingMs = ping ? (int) (ping->get_last_ping_rtt() + 0.5) : 0;
+            d.poolNumber = pool + 1;
+        } else if (STRATUM_MANAGER->isFallback()) {
+            static_cast<StratumManagerFallback *>(STRATUM_MANAGER)->getCurrentPoolHost(m_osmPoolHost, sizeof(m_osmPoolHost));
+            d.pingMs = (int) (get_last_ping_rtt() + 0.5);
+            d.poolNumber = 0;
+        }
+    }
+    d.poolHost = m_osmPoolHost;
+
+    time_t now = time(nullptr);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    d.year = tm.tm_year + 1900;
+    d.month = tm.tm_mon + 1;
+    d.day = tm.tm_mday;
+    d.weekday = tm.tm_wday;
+    d.hour = tm.tm_hour;
+    d.minute = tm.tm_min;
+
+    d.btcPrice = APIs_FETCHER.getPrice();
+    d.blockHeight = APIs_FETCHER.getBlockHeight();
+    d.netHash = APIs_FETCHER.getNetHash();
+    d.netDifficultyT = APIs_FETCHER.getNetDifficulty();
+    d.blocksToHalving = APIs_FETCHER.getBlocksToHalving();
+    d.halvingPercent = APIs_FETCHER.getHalvingPercent();
+    d.feeLow = APIs_FETCHER.getLowestFee();
+    d.feeMedium = APIs_FETCHER.getMidFee();
+    d.feeHigh = APIs_FETCHER.getFastestFee();
+
+    m_ui->m_osm->update(d);
+}
+
 void DisplayDriver::updateGlobalState(int pool)
 {
     PThreadGuard lock(m_lvglMutex);
     char strData[20];
+
+    if (m_ui->isOsmTheme()) {
+        updateOsmScreens(pool);
+        return;
+    }
 
     if (m_ui->ui_MiningScreen == NULL)
         return;
@@ -1029,21 +1191,13 @@ void DisplayDriver::updateGlobalState(int pool)
     snprintf(strData, sizeof(strData), "%d", POWER_MANAGEMENT_MODULE.getFanRPM(0));
     lv_label_set_text(m_ui->ui_lbRPM, strData); // Update label
 
-    snprintf(strData, sizeof(strData), m_ui->isOsmTheme() ? "%.1f W" : "%.3fW", POWER_MANAGEMENT_MODULE.getPower());
+    snprintf(strData, sizeof(strData), "%.3fW", POWER_MANAGEMENT_MODULE.getPower());
     lv_label_set_text(m_ui->ui_lbPower, strData); // Update label
 
-    if (m_ui->isOsmTheme()) {
-        snprintf(strData, sizeof(strData), "%.2f A", POWER_MANAGEMENT_MODULE.getCurrent() / 1000.0f);
-    } else {
-        snprintf(strData, sizeof(strData), "%imA", (int) POWER_MANAGEMENT_MODULE.getCurrent());
-    }
+    snprintf(strData, sizeof(strData), "%imA", (int) POWER_MANAGEMENT_MODULE.getCurrent());
     lv_label_set_text(m_ui->ui_lbIntensidad, strData); // Update label
 
-    if (m_ui->isOsmTheme()) {
-        snprintf(strData, sizeof(strData), "%.2f V", POWER_MANAGEMENT_MODULE.getVoltage() / 1000.0f);
-    } else {
-        snprintf(strData, sizeof(strData), "%imV", (int) POWER_MANAGEMENT_MODULE.getVoltage());
-    }
+    snprintf(strData, sizeof(strData), "%imV", (int) POWER_MANAGEMENT_MODULE.getVoltage());
     lv_label_set_text(m_ui->ui_lbVinput, strData); // Update label
 
     updateTime(&SYSTEM_MODULE);
@@ -1054,13 +1208,17 @@ void DisplayDriver::updateGlobalState(int pool)
 
     Board *board = SYSTEM_MODULE.getBoard();
     uint16_t vcore = (int) (board->getVout() * 1000.0f);
-    snprintf(strData, sizeof(strData), m_ui->isOsmTheme() ? "%u mV" : "%umV", vcore);
+    snprintf(strData, sizeof(strData), "%umV", vcore);
     lv_label_set_text(m_ui->ui_lbVcore, strData); // Update label
 }
 
 void DisplayDriver::updateIpAddress(const char *ip_address_str)
 {
     PThreadGuard lock(m_lvglMutex);
+    if (m_ui->isOsmTheme()) {
+        m_ui->m_osm->setIp(ip_address_str);
+        return;
+    }
     if (m_ui->ui_MiningScreen == NULL)
         return;
     if (m_ui->ui_SettingsScreen == NULL)
@@ -1072,6 +1230,7 @@ void DisplayDriver::updateIpAddress(const char *ip_address_str)
 
 void DisplayDriver::setNetworkIcon(bool eth_connected)
 {
+    m_osmData.net = eth_connected ? OsmData::Net::Ethernet : OsmData::Net::Wifi;
     if (m_ui->ui_imgNet == nullptr)
         return;
 
@@ -1087,6 +1246,7 @@ void DisplayDriver::setNetworkIcon(bool eth_connected)
 
 void DisplayDriver::setCanIcon()
 {
+    m_osmData.net = OsmData::Net::Can;
     if (m_ui->ui_imgNet == nullptr)
         return;
 

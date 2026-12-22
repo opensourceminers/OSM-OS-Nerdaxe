@@ -3,6 +3,7 @@
 #include "lvgl.h"
 #include "../boards/board.h"
 #include "../otp/qrcodegen.h"
+#include "osm_screens.h"
 
 
 LV_IMG_DECLARE(ui_img_overheat_png);      // overheating screen
@@ -109,7 +110,13 @@ protected:
     // Generic theme overlays (device name, credits, donation QR)
     lv_color_t* m_splash_qr_buf = nullptr;
     bool isGenericTheme() const;
-    void applyOsmScreenLayouts();  // OSM theme: positions of all value labels (osm_layout.inc)
+    // OSM theme (Open Source Miners)
+    OsmScreens *m_osm = nullptr;
+    lv_obj_t *ui_HuntScreen = nullptr;
+    void initOsmScreens();
+    bool selectOsmMainScreen(bool large);
+    void showOsmFault(uint32_t error_code);
+
     void addDonationQr(lv_obj_t *screen, const char *text, bool ecc_low);
     void addInitScreenOverlays();
     void addMiningScreenOverlays();
@@ -119,7 +126,7 @@ public:
 
     void init(Board* board, DisplayDriver* display);
 
-    // OSM display theme (Open Source Miners): own mining layout, value formats and donation link
+    // display design of Open Source Miners: own screens, see osm_screens.h
     bool isOsmTheme() const;
 
     void miningScreenInit(void);

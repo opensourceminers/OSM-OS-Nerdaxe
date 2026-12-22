@@ -3,6 +3,8 @@
 #include "ui.h"
 
 #include "displayDriver.h"
+#include "osm_faults.h"
+#include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "../macros.h"
@@ -101,17 +103,9 @@ void UI::splash2ScreenInit(void)
     addSplash2Overlays();
 }
 
-// The OSM theme (images, fonts osm_font_*) is used by all boards since 12.12.2026.
-#define OSM_THEME 1
-
 bool UI::isOsmTheme() const
 {
-#ifdef OSM_THEME
-    LV_IMG_DECLARE(ui_img_OSM_miningscreen2_png);
-    return m_theme->getMiningscreen2() == &ui_img_OSM_miningscreen2_png;
-#else
-    return false;
-#endif
+    return m_theme->getMiningscreen2() == nullptr; // see osm_theme.h
 }
 
 bool UI::isGenericTheme() const
@@ -122,7 +116,6 @@ bool UI::isGenericTheme() const
 
 void UI::addInitScreenOverlays()
 {
-    if (isOsmTheme()) return; // device label: applyOsmScreenLayouts()
     if (!isGenericTheme()) return;
 
     // Device name centered
@@ -133,48 +126,79 @@ void UI::addInitScreenOverlays()
     lv_obj_align(lbDevice, LV_ALIGN_CENTER, 0, 0);
 }
 
-// OSM theme (Open Source Miners): all positions come from osm_layout.inc, generated together with the
-// backgrounds by "Converter Tool/make_osm_theme.py" (fonts osm_font_* = OpenSans Bold, 4 bpp). Every
-// value label gets a fixed box (x, y = top left, width) and a text alignment.
-#ifdef OSM_THEME
-LV_FONT_DECLARE(osm_font_11);
-LV_FONT_DECLARE(osm_font_13);
-LV_FONT_DECLARE(osm_font_16);
-LV_FONT_DECLARE(osm_font_20);
-LV_FONT_DECLARE(osm_font_40);
-
-static void osm_place(lv_obj_t *o, int x, int y, int w, lv_text_align_t align, const lv_font_t *font, uint32_t color)
+// OSM theme (Open Source Miners): own screens instead of the background images, see osm_screens.h
+void UI::initOsmScreens()
 {
-    if (!o) return;
-    lv_obj_set_align(o, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_pos(o, x, y);
-    lv_obj_set_width(o, w);
-    lv_label_set_long_mode(o, LV_LABEL_LONG_DOT);
-    lv_obj_set_style_text_align(o, align, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(o, font, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_color(o, lv_color_hex(color), LV_PART_MAIN | LV_STATE_DEFAULT);
+    m_osm = new OsmScreens();
+    m_osm->create(m_board->getDisplayName(), esp_app_get_description()->version);
+    addDonationQr(m_osm->connect, OSM_DONATE_URL, true); // as in Lightning Mate
+
+    ui_Splash1 = m_osm->start;
+    ui_Splash2 = m_osm->connect;
+    ui_PortalScreen = m_osm->portal;
+    ui_MiningScreen = Config::isLargeHashrateView() ? m_osm->focus : m_osm->home;
+    ui_HuntScreen = m_osm->hunt;
+    ui_BTCScreen = m_osm->clock;
+    ui_GlobalStats = m_osm->network;
+    ui_SettingsScreen = m_osm->details;
+    ui_lbConnect = m_osm->lbStatus;
+    ui_lbSSID = m_osm->lbSsid;
+
+    lv_obj_t *const screens[] = {m_osm->portal, m_osm->home, m_osm->focus, m_osm->hunt, m_osm->clock, m_osm->network, m_osm->details};
+    for (lv_obj_t *scr : screens) {
+        lv_obj_add_event_cb(scr, on_screen_loaded, LV_EVENT_SCREEN_LOADED, m_display);
+    }
 }
-#endif
 
-void UI::applyOsmScreenLayouts()
+// normal main screen or the large hashrate; true if this changed the main screen
+bool UI::selectOsmMainScreen(bool large)
 {
-#ifdef OSM_THEME
-    if (!isOsmTheme()) return;
+    lv_obj_t *scr = large ? m_osm->focus : m_osm->home;
+    if (scr == ui_MiningScreen) {
+        return false;
+    }
+    ui_MiningScreen = scr;
+    if (ui_errOverlayContainer) {
+        lv_obj_set_parent(ui_errOverlayContainer, scr); // the fault page belongs to the main screen
+    }
+    return true;
+}
 
-    // device name: under the logo on the start screen, in the top bar of loading and mining screen
-    lv_obj_t *lbInitDevice = lv_label_create(ui_Splash1);
-    lv_obj_t *lbSplashDevice = lv_label_create(ui_Splash2);
-    lv_obj_t *lbMiningDevice = lv_label_create(ui_MiningScreen);
-    lv_label_set_text(lbInitDevice, m_board->getDisplayName());
-    lv_label_set_text(lbSplashDevice, m_board->getDisplayName());
-    lv_label_set_text(lbMiningDevice, m_board->getDisplayName());
-
-    // network icon (wifi / ethernet) at the right end of the mining top bar
-    lv_obj_set_align(ui_imgNet, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_pos(ui_imgNet, 300, 4);
-
-#include "osm_layout.inc"
-#endif
+// The fault page covers the main screen; the other screens stay reachable with the button.
+void UI::showOsmFault(uint32_t error_code)
+{
+    OsmFaultId id = OsmFaultId::Other;
+    int temp = 0;
+    switch (SYSTEM_MODULE.getBoardError()) {
+    case Board::Error::TEMP_FAULT:
+        id = OsmFaultId::ChipTemp;
+        temp = error_code >> 24; // see PowerManagementTask::task()
+        break;
+    case Board::Error::VREG_TEMP_FAULT:
+        id = OsmFaultId::RegulatorTemp;
+        // same format if the temperature limit was reached; status bits if the regulator reported it
+        if (((error_code >> 16) & 0xff) == Config::getOverheatTemp()) {
+            temp = (error_code >> 8) & 0xff;
+        }
+        break;
+    case Board::Error::PSU_FAULT:
+        id = OsmFaultId::PowerSupply;
+        break;
+    case Board::Error::IOUT_OC_FAULT:
+        id = OsmFaultId::Current;
+        break;
+    case Board::Error::VOUT_FAULT:
+        id = OsmFaultId::Voltage;
+        break;
+    case Board::Error::COINBASE_VERIFY_FAULT:
+        id = OsmFaultId::PoolCheck;
+        break;
+    default:
+        break;
+    }
+    char line[48];
+    OsmFault fault = osmFault(id, temp, line, sizeof(line));
+    ui_errOverlayContainer = m_osm->createFault(ui_MiningScreen, fault, error_code);
 }
 
 void UI::addMiningScreenOverlays()
@@ -191,11 +215,6 @@ void UI::addMiningScreenOverlays()
 
 void UI::addSplash2Overlays()
 {
-    if (isOsmTheme()) {
-        // OSM: donation page of Open Source Miners (as in Lightning Mate); device name: applyOsmScreenLayouts()
-        addDonationQr(ui_Splash2, OSM_DONATE_URL, true);
-        return;
-    }
     if (!isGenericTheme()) return;
 
     // --- Device name (top left) ---
@@ -244,8 +263,8 @@ void UI::addDonationQr(lv_obj_t *screen, const char *text, bool ecc_low)
 
     lv_obj_t *canvas = lv_canvas_create(screen);
     lv_canvas_set_buffer(canvas, m_splash_qr_buf, img, img, LV_IMG_CF_TRUE_COLOR);
-    if (ecc_low) {
-        lv_obj_align(canvas, LV_ALIGN_TOP_LEFT, 229, 49); // OSM: white box 226..306 / 46..126 of the donation card
+    if (ecc_low) { // OSM: centered in the white field of the donation card
+        lv_obj_set_pos(canvas, OsmScreens::QR_X + (OsmScreens::QR_SIZE - img) / 2, OsmScreens::QR_Y + (OsmScreens::QR_SIZE - img) / 2);
     } else {
         lv_obj_align(canvas, LV_ALIGN_RIGHT_MID, -24, 30);
     }
@@ -909,6 +928,11 @@ void UI::destroyQRScreen() {
 // Function to show the overlay with an error message and custom colors
 void UI::showErrorOverlay(const char *error_message, uint32_t error_code)
 {
+    if (isOsmTheme()) {
+        showOsmFault(error_code);
+        return;
+    }
+
     // Get the currently active screen
     lv_obj_t *current_screen = lv_scr_act();
 
@@ -1009,6 +1033,12 @@ void UI::init(Board* board, DisplayDriver *display)
         lv_theme_default_init(dispp, lv_palette_main(LV_PALETTE_BLUE), lv_palette_main(LV_PALETTE_RED), false, LV_FONT_DEFAULT);
     lv_disp_set_theme(dispp, m_theme);
 
+    if (isOsmTheme()) {
+        initOsmScreens();
+        lv_disp_load_scr(ui_Splash1);
+        return;
+    }
+
     splash1ScreenInit();
     splash2ScreenInit();
     portalScreenInit();
@@ -1016,7 +1046,6 @@ void UI::init(Board* board, DisplayDriver *display)
     settingsScreenInit();
     bTCScreenInit();
     globalStatsScreenInit();
-    applyOsmScreenLayouts();
     // ui_LogScreen_init();
 
     lv_disp_load_scr(ui_Splash1);

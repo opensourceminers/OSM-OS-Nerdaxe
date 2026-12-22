@@ -177,6 +177,7 @@ esp_err_t GET_V2_settings(httpd_req_t *req)
     doc["flipScreen"]    = board->isFlipScreenEnabled() ? 1 : 0;
     doc["invertScreen"]  = Config::isInvertScreenEnabled() ? 1 : 0;
     doc["autoScreenOff"] = Config::isAutoScreenOffEnabled() ? 1 : 0;
+    doc["largeHashrate"] = Config::isLargeHashrateView() ? 1 : 0; // OSM
 
     return sendJsonResponse(req, doc);
 }
@@ -252,6 +253,9 @@ esp_err_t PATCH_V2_settings(httpd_req_t *req)
     }
     if (doc["autoScreenOff"].is<bool>()) {
         Config::setAutoScreenOff(doc["autoScreenOff"].as<bool>());
+    }
+    if (doc["largeHashrate"].is<bool>()) {
+        Config::setLargeHashrateView(doc["largeHashrate"].as<bool>());
     }
     if (doc["mempoolCustom"].is<bool>()) {
         Config::setMempoolCustom(doc["mempoolCustom"].as<bool>());

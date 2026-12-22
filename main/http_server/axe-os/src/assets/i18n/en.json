@@ -468,6 +468,7 @@
     "SETTINGS": "Misc Settings",
     "FLIP_SCREEN": "Flip Screen",
     "AUTO_SCREEN_OFF": "Automatic Screen Shutdown",
+    "LARGE_HASHRATE": "Large hashrate as main screen on the display",
     "STRATUM_KEEPALIVE": "Enable Stratum TCP Keepalive",
     "CUSTOM_MEMPOOL": "Custom Mempool endpoint",
     "MEMPOOL_URL": "Mempool URL"

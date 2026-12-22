@@ -206,6 +206,7 @@ export class EditComponent implements OnInit {
           canMaster: [info.can.enabled == true],
           flipScreen: [info.flipScreen == 1],
           invertScreen: [info.invertScreen == 1],
+          largeHashrate: [info.largeHashrate == 1], // OSM
           autoScreenOff: [info.autoScreenOff == 1],
           customMempoolEnabled: [!!info.mempoolCustom],
           mempoolUrl: [info.mempoolUrl || 'https://mempool.space'],
@@ -504,6 +505,7 @@ export class EditComponent implements OnInit {
       // Display
       flipScreen: !!f.flipScreen,
       invertScreen: !!f.invertScreen,
+      largeHashrate: !!f.largeHashrate,
       autoScreenOff: !!f.autoScreenOff,
       // CAN
       canMaster: !!f.canMaster,

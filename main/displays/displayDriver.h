@@ -78,6 +78,7 @@ class DisplayDriver {
         Wait,
         Portal,
         Mining,
+        BlockHunt, // OSM theme only
         SettingsScreen,
         BTCScreen,
         GlobalStats,
@@ -122,7 +123,7 @@ class DisplayDriver {
     int64_t m_buttonIgnoreUntil_us;
     bool m_screenAnimationRunning = false;
 
-    UI *m_ui;
+    UI *m_ui = nullptr;
 
     // Helper methods for LVGL handling
     static bool notifyLvglFlushReady(esp_lcd_panel_io_handle_t panelIo, esp_lcd_panel_io_event_data_t *edata, void *userCtx);
@@ -163,6 +164,15 @@ class DisplayDriver {
 
     // Display initialization
     lv_obj_t *initTDisplayS3(); // Initialize the TDisplay S3
+
+    // OSM theme: values for all screens (osm_screens.h)
+    OsmData m_osmData;
+    float m_osmSpark[OsmData::SPARK_POINTS];
+    char m_osmPoolHost[64] = "";
+    int m_osmFirstHash = -1; // first history sample with a hashrate, -1 = none yet
+    void updateOsmScreens(int pool);
+    void updateOsmHistory();
+    UiState nextPage() const; // page after a press of the button
 
     void updateHashrate(System *module, StratumManager *manager, float power, int pool);               // Update the hashrate display
     void updateShares(StratumManager *manager, int pool);                              // Update the shares information on the display

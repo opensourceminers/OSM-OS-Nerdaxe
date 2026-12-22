@@ -401,6 +401,7 @@ esp_err_t GET_system_info(httpd_req_t *req)
     doc["flipscreen"]         = board->isFlipScreenEnabled() ? 1 : 0;
     doc["invertscreen"]       = Config::isInvertScreenEnabled() ? 1 : 0; // unused?
     doc["autoscreenoff"]      = Config::isAutoScreenOffEnabled() ? 1 : 0;
+    doc["largeHashrate"]      = Config::isLargeHashrateView() ? 1 : 0;    // OSM
     doc["invertfanpolarity"]  = board->isInvertFanPolarityEnabled() ? 1 : 0;
     doc["autofanspeed"]       = board->getFanMode(0);
     doc["autoOptimize"]       = Config::isAutoOptimizeEnabled();          // OSM
@@ -527,6 +528,9 @@ esp_err_t PATCH_update_settings(httpd_req_t *req)
     }
     if (doc["autoscreenoff"].is<bool>()) {
         Config::setAutoScreenOff(doc["autoscreenoff"].as<bool>());
+    }
+    if (doc["largeHashrate"].is<bool>()) {
+        Config::setLargeHashrateView(doc["largeHashrate"].as<bool>());
     }
     if (doc["stratum_keep"].is<bool>() || doc["stratum_keep"].is<int>()) {
         bool value = doc["stratum_keep"].as<int>() != 0;

@@ -84,5 +84,6 @@ export interface ISettingsV2 {
     // Display
     flipScreen: number;
     invertScreen: number;
+    largeHashrate: number; // OSM
     autoScreenOff: number;
 }
