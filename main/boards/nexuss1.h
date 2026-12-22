@@ -8,7 +8,16 @@
 // it each (measured 11.12.2026: 2 chips at 1.15 V) - the check counts them.
 #define NEXUS_PROBE_VOLTAGE 1.2f
 
-// Nexus S1 (deviceModel of the vendor firmware: "NexusS1_2"): 2x BM1373 in series, TPS546 in
+// Default host name and beginning of the hotspot name (connect.cpp). Names since v1.1.3.11-osm
+// (operator 22.12.2026): Open Nexus S1 = one chip (deviceModel "Nexus S1-1"), Open Nexus S2 = two
+// chips ("Nexus S1-2"). deviceModel and the image names stay, updates and flashers depend on them.
+#ifdef NEXUSS1_1
+#define NEXUS_HOSTNAME "Open-Nexus-S1"
+#else
+#define NEXUS_HOSTNAME "Open-Nexus-S2"
+#endif
+
+// Open Nexus S2, formerly Nexus S1-2 (deviceModel of the vendor firmware: "NexusS1_2"): 2x BM1373 in series, TPS546 in
 // dual-phase mode (2 voltage domains), EMC2302 for 2 fans, TMP1075 (ASIC 0x48, VR 0x49), on-board
 // W5500, T-Display S3, ARGB strip on GPIO4. Board layout close to the NerdQAxe++ rev7, but the LDO
 // enable moved to GPIO21 and there is no regulator enable GPIO (GPIO10/13 are W5500 pins).
@@ -46,7 +55,7 @@ class NexusS1 : public NerdQaxePlus {
     bool hasEthernet() override { return true; }
 };
 
-// Nexus S1-1 (deviceModel of the vendor firmware: "NexusS1_1"): the same board with a single
+// Open Nexus S1, formerly Nexus S1-1 (deviceModel of the vendor firmware: "NexusS1_1"): the same board with a single
 // BM1373. Regulator, fans, display and network as on the S1-2; the TPS546 output is the chip
 // voltage itself (0.9-1.3 V, vendor IOUT limits 80/90 A). Read from the device on 11.12.2026
 // (vendor boot log), see OSM-OS messungen/2026-12-11-nexus-s1-1.

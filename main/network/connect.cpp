@@ -1,4 +1,7 @@
 #include "connect.h"
+#if defined(NEXUSS1) || defined(NEXUSS1_1)
+#include "nexuss1.h" // NEXUS_HOSTNAME
+#endif
 
 #include <string.h>
 
@@ -180,8 +183,8 @@ static void generate_ssid_impl(char *ssid)
     uint8_t mac[6];
     esp_wifi_get_mac(WIFI_IF_AP, mac);
 #if defined(NEXUSS1) || defined(NEXUSS1_1)
-    // Nexus S1: own hotspot name (Betreiber 11.12.2026)
-    snprintf(ssid, AP_SSID_LEN, "Nexus-S1_%02X%02X", mac[4], mac[5]);
+    // own hotspot name: Open-Nexus-S1_XXXX / Open-Nexus-S2_XXXX (operator 22.12.2026)
+    snprintf(ssid, AP_SSID_LEN, NEXUS_HOSTNAME "_%02X%02X", mac[4], mac[5]);
 #else
     snprintf(ssid, AP_SSID_LEN, "Nerdaxe_%02X%02X", mac[4], mac[5]);
 #endif

@@ -6,7 +6,7 @@
       <table class="overview-table">
         <tr>
           <td><b>{{ 'SYSTEM.MODEL' | translate }}:</b></td>
-          <td>{{ info.deviceModel }} ({{ info.asicModel }})</td>
+          <td><ng-container *ngIf="info.displayName && info.deviceModel.startsWith('Nexus')">{{ info.displayName }}, </ng-container>{{ info.deviceModel }} ({{ info.asicModel }})</td>
         </tr>
         <tr>
           <td><b>{{ 'SYSTEM.UPTIME' | translate }}:</b></td>

@@ -25,25 +25,30 @@ Geändert sind die Auslieferungseinstellungen und einige Schutz- und Komfortfunk
     lange (bis 48 Stunden). Nach unten gehen die Wächter. Status in der API: `autoOptimize`,
     `autoOptimizeStatus`.
 - Web-Oberfläche mit OSM-Branding und Update-Kacheln für OSM- und shufps-Releases.
-- **Nexus S1-2 und Nexus S1-1**: offene Firmware für die beiden Nexus-S1-Modelle, deren Hersteller-Firmware
+- **Open Nexus S1 und Open Nexus S2** (bis v1.1.3.10-osm Nexus S1-1 und Nexus S1-2): offene Firmware für die beiden Nexus-S1-Modelle, deren Hersteller-Firmware
   (NerdOS-Basis) ohne Quellcode ausgeliefert wird. Gemeinsame Platine: Spannungsregler TPS546 zweiphasig, 12 V,
   W5500-Ethernet, T-Display S3, zwei Lüfter.
-  - *Nexus S1-2*: 2× BM1373 in Reihe, Board `NEXUSS1`, Images `esp-miner-NexusS1-2.bin` und
+  - *Open Nexus S2* (Modellname in der Firmware `Nexus S1-2`): 2× BM1373 in Reihe, Board `NEXUSS1`, Images `esp-miner-NexusS1-2.bin` und
     `esp-miner-factory-NexusS1-2-<Version>.bin`. Ab Werk 800 MHz / 1150 mV je Chip (Kennfeld 11.12.2026:
     11,0 TH/s, gleiche Hashrate wie 1175 mV mit 9,5 W weniger). Die Spannung gilt je Chip, der Regler liefert das Doppelte.
-  - *Nexus S1-1*: 1× BM1373, Board `NEXUSS1_1`, Images `esp-miner-NexusS1-1.bin` und
+  - *Open Nexus S1* (Modellname in der Firmware `Nexus S1-1`): 1× BM1373, Board `NEXUSS1_1`, Images `esp-miner-NexusS1-1.bin` und
     `esp-miner-factory-NexusS1-1-<Version>.bin`. Ab Werk vorerst wie der Hersteller 875 MHz / 1225 mV.
   - Schutz vor dem falschen Image: Das S1-2-Image legt die Spannung für zwei Chips an. Bevor es das tut, versorgt
     es die Chips mit 1,2 V und zählt, wie viele antworten: einer bedeutet S1-1, dann bleibt der Regler aus; beim
     S1-2 antworten beide. Das S1-1-Image verweigert umgekehrt ein Board mit zwei Chips (seit v1.1.3.8-osm).
   - Beim ersten Start nach der Hersteller-Firmware ersetzt die Firmware deren Pool-, Lüfter- und Schutzwerte durch
     die OSM-Standards; WLAN und Best Diff bleiben, eine gespeicherte Gesamtspannung wird auf den Wert je Chip
-    umgerechnet. Hostname `Nexus-S1`, Hotspot zur WLAN-Einrichtung `Nexus-S1_XXXX`, Name auf dem Display „Nexus S1“.
-- **OSM-Display-Theme** (alle Nerd-Geräte): eigene Bildschirme im OSM-Stil mit Open Sans, Hashrate in TH/s und
-  Spenden-QR-Code zu Open Source Miners. Auf dem Display steht der Gerätename wie im Flasher, z. B.
-  „Nerdaxe Gaia“, „Gaia Copper Pro“, „NerdQaxe ++“ oder „NerdOctaxe“; der Modellname für Flasher und
-  Updates bleibt unverändert. Hintergründe und Positionen entstehen aus einer Beschreibung
-  (`main/displays/images/Converter Tool/make_osm_theme.py`).
+    umgerechnet.
+  - Hostname `Open-Nexus-S1` bzw. `Open-Nexus-S2`, Hotspot zur WLAN-Einrichtung `Open-Nexus-S1_XXXX` bzw.
+    `Open-Nexus-S2_XXXX`. Der alte Standardname `Nexus-S1` wird beim Update ersetzt, ein eigener Name bleibt.
+    Modellname und Image-Namen sind unverändert, daran erkennen Update-Seite und Flasher das richtige Image.
+- **OSM-Display** (alle Nerd-Geräte): eigene Bildschirme mit Logo und Farben von Open Source Miners. Hauptseite mit
+  Hashrate-Verlauf der letzten Stunde, Pool- und WLAN-Status und Temperaturwarnung, dazu Block Hunt, Uhr mit
+  Bitcoin-Kurs, Netzwerk und Details; bei Störungen eine Seite mit Ursache und Abhilfe. In den Einstellungen lässt sich
+  statt der Hauptseite eine große, von weitem lesbare Hashrate wählen. Auf dem Display steht der Gerätename wie im
+  Flasher, z. B. „Nerdaxe Gaia“, „Gaia Copper Pro“, „NerdQaxe ++“ oder „NerdOctaxe“; der Modellname für Flasher und
+  Updates bleibt unverändert. Code: `main/displays/osm_screens.cpp`, Vorschau aller Seiten ohne Gerät:
+  `tools/display_sim/run.sh <Ordner>`.
 - Versionen: `v<NerdOS-Version>.<Zähler>-osm`, z. B. `v1.1.3.4-osm`.
 
 Flashen im Browser: [flasher.opensourceminers.de](https://flasher.opensourceminers.de) und

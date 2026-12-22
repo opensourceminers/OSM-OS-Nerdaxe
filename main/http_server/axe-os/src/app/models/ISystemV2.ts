@@ -14,6 +14,7 @@ export interface ISystemV2Memory {
 
 export interface ISystemV2 {
     deviceModel: string;
+    displayName?: string; // OSM: name of the product, e.g. "Open Nexus S1" for deviceModel "Nexus S1-1"
     asicModel: string;
     version: string;
     uptimeSeconds: number;

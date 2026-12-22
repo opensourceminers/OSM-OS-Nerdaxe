@@ -38,6 +38,7 @@ esp_err_t GET_V2_system(httpd_req_t *req)
 
     // Device identity
     doc["deviceModel"] = board->getDeviceModel();
+    doc["displayName"] = board->getDisplayName(); // OSM
     doc["asicModel"]   = board->getAsicModel();
     doc["version"]     = esp_app_get_description()->version;
 

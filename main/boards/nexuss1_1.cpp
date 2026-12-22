@@ -34,7 +34,7 @@ NexusS1_1::NexusS1_1() : NexusS1()
     // the NexusS1 constructor has already taken over the settings of the vendor firmware; the
     // S1-1 vendor firmware stores the chip voltage itself (1225 mV), nothing to convert
     m_deviceModel = "Nexus S1-1";
-    m_displayName = "Nexus S1";
+    m_displayName = "Open Nexus S1";
     m_miningAgent = "Nexus-S1-1";
     m_asicCount = 1;
     m_imax = 80;

@@ -52,9 +52,9 @@ NexusS1::NexusS1() : NerdQaxePlus()
 {
     // Nexus S1-2 = 2 chips, Nexus S1-1 = 1 chip (vendor model NexusS1_2 / NexusS1_1). The model
     // name must differ between both: the update page and the flashers pick the image by it, and
-    // this image would put twice the chip voltage on a single-chip board. Display: "Nexus S1".
+    // this image would put twice the chip voltage on a single-chip board.
     m_deviceModel = "Nexus S1-2";
-    m_displayName = "Nexus S1";
+    m_displayName = "Open Nexus S2";
     m_miningAgent = "Nexus-S1-2";
     m_version = 1010; // board version reported by the vendor firmware
     m_asicModel = "BM1373";
@@ -110,9 +110,11 @@ NexusS1::NexusS1() : NerdQaxePlus()
     // maximum of 1300 mV = 2.6 V on the regulator, so convert it before the settings are loaded.
     // First start after the vendor firmware (hostname "nexus"): its pool (with the vendor's
     // address), fan, PID and protection values are replaced by the OSM defaults; WiFi, best
-    // difficulty and the voltage (converted below) stay. Hostname Nexus-S1.
+    // difficulty and the voltage (converted below) stay.
     // v1.1.3.5/v1.1.3.6-osm called the board "OSM-S1" (hostname OSM-S1, default 1175 mV): rename
     // and move the old default to the current one.
+    // v1.1.3.7 to v1.1.3.10-osm used the host name Nexus-S1 for both models: replaced by the new
+    // default, a name chosen by the owner stays.
     char *host = Config::getHostname();
     bool vendor = host && !strcmp(host, "nexus");
     bool old_osm_name = host && !strcmp(host, "OSM-S1");
@@ -132,8 +134,9 @@ NexusS1::NexusS1() : NerdQaxePlus()
         }
         ESP_LOGW(TAG, "settings of the vendor firmware found: pool, fan and protection values reset to the OSM defaults");
     }
-    if (vendor || old_osm_name || (host && !strcmp(host, CONFIG_LWIP_LOCAL_HOSTNAME))) {
-        Config::setHostname("Nexus-S1");
+    bool old_default = host && (!strcmp(host, "Nexus-S1") || !strcmp(host, CONFIG_LWIP_LOCAL_HOSTNAME));
+    if (vendor || old_osm_name || old_default) {
+        Config::setHostname(NEXUS_HOSTNAME);
     }
     free(host);
 
