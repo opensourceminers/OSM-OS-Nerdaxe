@@ -3,6 +3,7 @@
 # components/rust_core.
 idf_component_register(
 SRCS
+    "./osm_model.c"
     "./displays/osm/osm_ui.cpp"
     "./displays/osm/osm_paint.cpp"
     "./displays/osm/images/osm_logo.c"
@@ -25,6 +26,9 @@ REQUIRES
     "esp_timer"
 
 )
+
+# the board name for the web flashers, nothing in the code refers to it
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u osm_board_model")
 
 # painting in software: the project's -Og would make the animations slow
 set_source_files_properties("displays/osm/osm_ui.cpp" "displays/osm/osm_paint.cpp"
