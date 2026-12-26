@@ -62,7 +62,9 @@ impl Chip {
             Chip::Bm1366 => 894,
             Chip::Bm1368 => 1276,
             Chip::Bm1370 => 2040,
-            Chip::Bm1373 => 6860, // TODO in the C++ code
+            // vendor value, confirmed by measurement (2x BM1373: 100.0 % of
+            // f x 6912 x 2 from 600 to 875 MHz)
+            Chip::Bm1373 => 6912,
         }
     }
 
@@ -188,6 +190,30 @@ impl Driver {
                 log!(Error, TAG, "unexpected response ... ignoring ...");
             }
         }
+    }
+
+    /// OSM: counts the chips on the chain without configuring them (the
+    /// Nexus boards tell their variants apart by it): the wake-up of
+    /// `init()`, then register 0 of all chips. Unlike `count_asics()`
+    /// bounded: underpowered chips may leave noise on the line.
+    pub fn probe_chip_count(&self, uart: &mut impl Uart, max_chips: i32) -> i32 {
+        for _ in 0..4 {
+            self.write_all(uart, 0xa4, [0x80, 0x00, 0xff, 0xff]);
+        }
+        self.send(uart, CMD_READ_ALL, &[0x00, 0x00]);
+        let id = self.chip.id();
+        let mut buf = [0u8; RESPONSE_LEN];
+        let mut found = 0;
+        for _ in 0..max_chips + 4 {
+            let n = uart.rx(&mut buf, 300);
+            if n <= 0 {
+                break;
+            }
+            if n as usize == RESPONSE_LEN && buf[..5] == id {
+                found += 1;
+            }
+        }
+        found
     }
 
     /// Sets the PLL for `target` MHz; false if there are no settings for it.
@@ -503,6 +529,34 @@ mod tests {
         assert_eq!(mhz(0.004), "0.00");
         assert_eq!(mhz(-6.25), "-6.25");
         assert_eq!(mhz(f32::NAN), "0.00");
+    }
+
+    #[test]
+    fn probing_counts_only_chip_ids() {
+        struct Line(Vec<Vec<u8>>);
+        impl Uart for Line {
+            fn send(&mut self, _: &[u8]) {}
+            fn rx(&mut self, buf: &mut [u8], _: u16) -> i32 {
+                if self.0.is_empty() {
+                    return 0;
+                }
+                let r = self.0.remove(0);
+                buf[..r.len()].copy_from_slice(&r);
+                r.len() as i32
+            }
+            fn clear(&mut self) {}
+            fn delay_ms(&mut self, _: u32) {}
+        }
+        let id = vec![0xaa, 0x55, 0x13, 0x72, 0x00, 0, 0, 0, 0, 0, 0x1f];
+        let noise = vec![0xff; RESPONSE_LEN];
+        let d = Driver::new(Chip::Bm1373);
+        let n = |l: Vec<Vec<u8>>| d.probe_chip_count(&mut Line(l), 2);
+        assert_eq!(n(vec![]), 0);
+        assert_eq!(n(vec![id.clone()]), 1);
+        assert_eq!(n(vec![id.clone(), id.clone()]), 2);
+        assert_eq!(n(vec![id.clone(), noise.clone(), id[..7].to_vec()]), 1);
+        // endless noise does not hang the boot
+        assert_eq!(n(vec![noise; 100]), 0);
     }
 }
 

@@ -55,6 +55,14 @@
                     <h6 class="m-0">{{ 'SETTINGS.ASIC_SETTINGS' | translate }}</h6>
                     <app-advanced-toggle (advancedToggled)="setDevToolsOpen($event)"></app-advanced-toggle>
                 </div>
+                <div class="form-row" *ngIf="autoOptimizeSupported">
+                    <label class="form-label">{{ 'SETTINGS.AUTO_OPTIMIZE' | translate }}:</label>
+                    <div class="form-control-wrapper">
+                        <nb-checkbox formControlName="autoOptimize">{{ 'SETTINGS.AUTO_OPTIMIZE_ENABLE' | translate }}</nb-checkbox><br />
+                        <small>{{ 'SETTINGS.AUTO_OPTIMIZE_HINT' | translate }}</small>
+                        <small *ngIf="form.controls['autoOptimize'].value && autoOptimizeStatus"><br />{{ 'SETTINGS.AUTO_OPTIMIZE_STATUS' | translate }}: {{ autoOptimizeStatus }}</small>
+                    </div>
+                </div>
                 <ng-container *ngIf="supportLevel === 0">
                     <div class="form-row">
                         <label for="frequency" class="form-label">{{ 'SETTINGS.FREQUENCY' | translate }}:</label>
@@ -642,6 +650,9 @@
                 </div>
                 <div class="form-row">
                     <nb-checkbox formControlName="flipScreen">{{ 'MISC.FLIP_SCREEN' | translate }}</nb-checkbox>
+                </div>
+                <div class="form-row">
+                    <nb-checkbox formControlName="largeHashrate">{{ 'MISC.LARGE_HASHRATE' | translate }}</nb-checkbox>
                 </div>
                 <div class="form-row">
                     <nb-checkbox formControlName="autoScreenOff">{{ 'MISC.AUTO_SCREEN_OFF' | translate }}</nb-checkbox>

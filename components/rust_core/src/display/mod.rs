@@ -67,7 +67,7 @@ pub fn send_identify(ms: u32) -> bool {
 /// On the host: no display.
 #[cfg(not(target_os = "espidf"))]
 mod host {
-    use core::ffi::CStr;
+    use core::ffi::{c_int, CStr};
 
     pub fn init() {}
     pub fn load_settings() {}
@@ -79,7 +79,7 @@ mod host {
     pub fn mining_screen() {}
     pub fn show_found_block() {}
     pub fn hide_found_block() {}
-    pub fn show_error(_: &CStr, _: u32) {}
+    pub fn show_error(_: c_int, _: u32) {}
     pub fn show_paused() {}
     pub fn hide_error() {}
     pub fn update(_: i32) {}

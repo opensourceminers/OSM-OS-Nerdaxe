@@ -89,6 +89,10 @@ pub enum Setting {
     GbtBlockSize = 67,
     NtpDhcp = 68,
     HeaderInfo = 69,
+    /// OSM: the large hashrate page as the display's main screen
+    LargeHashrate = 100,
+    /// OSM: the auto-optimizer
+    AutoOptimize = 101,
 }
 
 /// A value for a setter: numbers and bools as `num`, strings as `text`

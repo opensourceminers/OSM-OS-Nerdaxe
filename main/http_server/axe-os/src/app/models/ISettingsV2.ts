@@ -56,6 +56,11 @@ export interface ISettingsV2 {
     absMinCoreVoltage: number;
     absMaxCoreVoltage: number;
 
+    // OSM auto-optimizer (Gaia boards)
+    autoOptimize?: boolean;
+    autoOptimizeSupported?: boolean;
+    autoOptimizeStatus?: string;
+
     // Stratum / pools
     poolMode: number;
     poolBalance: number;
@@ -82,6 +87,7 @@ export interface ISettingsV2 {
     // Display
     flipScreen: number;
     invertScreen: number;
+    largeHashrate: number; // OSM
     autoScreenOff: number;
     /** seconds (5 to 3600) */
     autoScreenOffTimeout?: number;

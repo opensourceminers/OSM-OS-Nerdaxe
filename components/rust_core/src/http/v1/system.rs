@@ -182,6 +182,10 @@ pub(crate) fn info(req: &mut Request) -> EspErr {
     s.invert_screen = cfg::invert_screen();
     s.auto_screen_off = cfg::auto_screen_off();
     s.auto_screen_off_timeout = cfg::screen_off_secs();
+    s.large_hashrate = cfg::large_hashrate();
+    s.auto_optimize = cfg::auto_optimize();
+    s.auto_optimize_supported = !b.tune_steps.is_empty();
+    s.auto_optimize_status = crate::power::mgmt::optimizer_status();
     s.invert_fan_polarity = b.fan_invert;
     s.stratum_keep = cfg::stratum_keepalive();
     s.vr_frequency = b.vr_frequency;

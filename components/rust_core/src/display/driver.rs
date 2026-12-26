@@ -15,14 +15,14 @@
 //! - the self test's log screen stays until the boot goes on (`Log` state);
 //! - cancelling the OTP QR code with a button also ends its overlay.
 
-use core::ffi::{c_void, CStr};
+use core::ffi::{c_int, c_void, CStr};
 use std::ffi::CString;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use crate::display::button::{self as btn, Button};
-use crate::display::lvgl::{self as lv, Anim, Lvgl, Obj};
-use crate::display::ui::{NetIcon, Screen, Ui};
+use crate::display::lvgl::Lvgl;
+use crate::display::ui::{self, Anim, Net, Page, Ui};
 use crate::display::Msg;
 use crate::idf::raw;
 use crate::log::log;
@@ -47,17 +47,13 @@ const H_RES: i16 = 320;
 const V_RES: i16 = 170;
 /// the LVGL draw buffer (pixels): a quarter of the screen
 const BUF_PX: usize = (H_RES as usize * V_RES as usize) / 4;
-/// the LVGL time added per task cycle (as before, whatever the cycle took)
-const TICK_MS: u32 = 30;
 const LONGPRESS_MS: i64 = 5000;
 
-const SPLASH1_MS: i64 = 3000;
-#[cfg(any(board = "NERDQX", board = "Q1370", board = "Q1373"))]
-const SPLASH2_MS: i64 = 5000;
-#[cfg(not(any(board = "NERDQX", board = "Q1370", board = "Q1373")))]
-const SPLASH2_MS: i64 = 3000;
+/// the start animation takes 3.1 s
+const SPLASH1_MS: i64 = 3400;
+const SPLASH2_MS: i64 = 4000;
 
-/// the "Turning screen off..." countdown (s)
+/// the "Turning screen off" countdown (s)
 const AUTO_OFF_COUNTDOWN_S: i64 = 5;
 /// both buttons held this long switch the board off (s)
 const SHUTDOWN_COUNTDOWN_S: i64 = 5;
@@ -70,9 +66,10 @@ enum State {
     Wait,
     Portal,
     Mining,
-    Settings,
-    Btc,
-    Global,
+    Hunt,
+    Clock,
+    Network,
+    Details,
     ShowQr,
     Identify,
     PowerOff,
@@ -83,29 +80,28 @@ enum State {
 
 /// the state for `wait_for_splashs()`, without the lock
 static STATE: AtomicU8 = AtomicU8::new(State::Nop as u8);
-/// a screen load animation runs (buttons are ignored); cleared by the
-/// screens' load event in the LVGL task, which holds the lock
-static ANIMATION_RUNNING: AtomicBool = AtomicBool::new(false);
 
 static DRIVER: Mutex<Option<Driver>> = Mutex::new(None);
-
-struct Shutdown {
-    bx: Obj,
-    label: Obj,
-    start_us: i64,
-}
 
 struct Driver {
     l: Lvgl,
     ui: Ui,
     state: State,
     state_start_us: i64,
-    animations: bool,
-    animation_cycles: i32,
+    /// a state another task asked for: only the LVGL task paints pages
+    pending: Option<State>,
+    /// a page change is animated until then (buttons are ignored)
+    animation_until_us: i64,
+    /// the last `lv_tick_inc()`
+    tick_us: i64,
+    /// the setting for the main page
+    large_hashrate: bool,
     last_keypress_us: i64,
     on: bool,
     /// an error, QR or identify overlay: the screen stays on
     overlay: bool,
+    /// the fault or pause page is shown
+    fault: bool,
     /// the found-block image, closed by a button press
     found_block: bool,
     identify_ms: u32,
@@ -114,8 +110,9 @@ struct Driver {
     auto_off_us: i64,
     show_found_block: bool,
     /// the "Turning screen off..." box and its start
-    countdown: Option<(Obj, i64)>,
-    shutdown: Option<Shutdown>,
+    countdown: Option<i64>,
+    /// the "Shutdown in" box: since when
+    shutdown: Option<i64>,
     ignore_buttons_until_us: i64,
     buttons: [Button; 2],
 }
@@ -142,11 +139,6 @@ fn gpio_level(pin: i32, level: bool) {
     unsafe { raw::gpio_set_level(pin, level as u32) };
 }
 
-/// A screen load animation ended (the screens' load event).
-pub(crate) fn screen_loaded() {
-    ANIMATION_RUNNING.store(false, Ordering::Release);
-}
-
 impl Driver {
     fn turn_off(&mut self) -> bool {
         if !self.on {
@@ -156,6 +148,7 @@ impl Driver {
         gpio_level(PIN_PWR, false);
         log!(Info, TAG, "Screen off");
         self.on = false;
+        self.ui.run(&self.l, false);
         true
     }
 
@@ -163,6 +156,7 @@ impl Driver {
         if self.on {
             return false;
         }
+        self.ui.run(&self.l, true);
         gpio_level(PIN_PWR, true);
         gpio_level(PIN_BK_LIGHT, true);
         log!(Info, TAG, "Screen on");
@@ -174,33 +168,24 @@ impl Driver {
         self.auto_off = crate::config::cfg::auto_screen_off();
         self.auto_off_us = crate::config::cfg::screen_off_secs() as i64 * 1_000_000;
         self.show_found_block = crate::config::cfg::show_block_found();
+        let large = crate::config::cfg::large_hashrate();
+        if large != self.large_hashrate {
+            self.large_hashrate = large;
+            if self.state == State::Mining {
+                self.pending = Some(State::Mining);
+            }
+        }
         // the setting was switched off: the screen comes on
         if !self.auto_off {
             self.turn_on();
         }
     }
 
-    /// A black box with a white text in the middle of the active screen.
-    fn message_box(&self, text: &CStr) -> Option<(Obj, Obj)> {
-        let l = &self.l;
-        let bx = Obj::active_screen(l)?.container(l);
-        bx.size(l, 200, 100)
-            .bg_color(l, lv::BLACK)
-            .border(l, 0, None)
-            .align(l, lv::CENTER, 0, 0);
-        let label = bx.label(l);
-        label
-            .set_text(l, text)
-            .text_color(l, lv::WHITE)
-            .align(l, lv::CENTER, 0, 0);
-        Some((bx, label))
-    }
-
     // --- auto off
 
     fn hide_countdown(&mut self) {
-        if let Some((bx, _)) = self.countdown.take() {
-            bx.delete(&self.l);
+        if self.countdown.take().is_some() {
+            self.ui.hide_box(&self.l);
         }
     }
 
@@ -210,17 +195,13 @@ impl Driver {
         }
         let now = now_us();
         if now - self.last_keypress_us > self.auto_off_us {
-            if self.countdown.is_none() {
-                let bx = self.message_box(c"Turning screen off...").map(|(bx, _)| bx);
-                match bx {
-                    Some(bx) => self.countdown = Some((bx, now)),
-                    None => return,
-                }
-            }
-            let start = self.countdown.as_ref().map_or(now, |c| c.1);
-            if (now - start) / 1_000_000 > AUTO_OFF_COUNTDOWN_S {
+            let elapsed = now - *self.countdown.get_or_insert(now);
+            if elapsed / 1_000_000 > AUTO_OFF_COUNTDOWN_S {
                 self.hide_countdown();
                 self.turn_off();
+            } else {
+                let left = 1.0 - elapsed as f32 / (AUTO_OFF_COUNTDOWN_S as f32 * 1e6);
+                self.ui.show_box(&self.l, c"Turning screen off", left);
             }
         } else {
             self.hide_countdown();
@@ -230,72 +211,65 @@ impl Driver {
     // --- shutdown countdown (both buttons held)
 
     fn start_shutdown_countdown(&mut self) {
-        if self.shutdown.is_some() {
-            return;
-        }
-        if let Some((bx, label)) = self.message_box(c"Shutdown in 5") {
+        if self.shutdown.is_none() {
+            // the box is used for this now
+            self.countdown = None;
             self.overlay = true;
-            self.shutdown = Some(Shutdown {
-                bx,
-                label,
-                start_us: now_us(),
-            });
+            self.shutdown = Some(now_us());
+            self.update_shutdown_countdown();
         }
     }
 
     /// True once the countdown ran out (and the state is power off).
     fn update_shutdown_countdown(&mut self) -> bool {
-        let Some(s) = &self.shutdown else {
+        let Some(start) = self.shutdown else {
             return false;
         };
-        let elapsed = (now_us() - s.start_us) / 1_000_000;
-        let remaining = (SHUTDOWN_COUNTDOWN_S - elapsed).max(0);
-        s.label
-            .set_text_str(&self.l, &format!("Shutdown in {remaining}"));
-        if elapsed >= SHUTDOWN_COUNTDOWN_S {
+        let elapsed = now_us() - start;
+        if elapsed >= SHUTDOWN_COUNTDOWN_S * 1_000_000 {
             self.hide_shutdown_countdown();
             return self.enter(State::PowerOff, now_us());
         }
+        let remaining = SHUTDOWN_COUNTDOWN_S - elapsed / 1_000_000;
+        let text = CString::new(format!("Shutdown in {remaining}")).unwrap_or_default();
+        let left = 1.0 - elapsed as f32 / (SHUTDOWN_COUNTDOWN_S as f32 * 1e6);
+        self.ui.show_box(&self.l, &text, left);
         false
     }
 
     fn hide_shutdown_countdown(&mut self) {
-        if let Some(s) = self.shutdown.take() {
-            s.bx.delete(&self.l);
+        if self.shutdown.take().is_some() {
+            self.ui.hide_box(&self.l);
         }
-        self.overlay = false;
+        self.overlay = self.fault;
     }
 
     // --- screens
 
-    fn load(&mut self, which: Screen, anim: Anim, time: u32) {
-        if let Some(s) = self.ui.screen(which) {
-            ANIMATION_RUNNING.store(true, Ordering::Release);
-            s.load(&self.l, anim, time, 0);
+    fn load(&mut self, page: Page, anim: Anim) {
+        self.ui.load(&self.l, page, anim);
+        let ms = match anim {
+            Anim::None => 0,
+            Anim::Fade => ui::FADE_MS,
+            Anim::Slide => ui::SLIDE_MS,
+        };
+        self.animation_until_us = now_us() + ms as i64 * 1000;
+    }
+
+    fn main_page(&self) -> Page {
+        if self.large_hashrate {
+            Page::Focus
+        } else {
+            Page::Home
         }
     }
 
-    /// Empties a splash screen; the boxes on it go with it.
-    fn drop_splash(&mut self, which: Screen) {
-        if let Some(scr) = self.ui.screen(which) {
-            let l = &self.l;
-            if self
-                .countdown
-                .as_ref()
-                .is_some_and(|(bx, _)| bx.is_child_of(l, scr))
-            {
-                self.countdown = None;
-            }
-            if self
-                .shutdown
-                .as_ref()
-                .is_some_and(|s| s.bx.is_child_of(l, scr))
-            {
-                self.shutdown = None;
-                self.overlay = false;
-            }
-        }
-        self.ui.drop_splash(&self.l, which);
+    /// A page of the running miner (the main page or one of the others).
+    fn on_other_page(&self) -> bool {
+        matches!(
+            self.state,
+            State::Hunt | State::Clock | State::Network | State::Details
+        )
     }
 
     /// `enterState()`; true if the board is to be switched off (after the
@@ -310,57 +284,61 @@ impl Driver {
         STATE.store(s as u8, Ordering::Release);
 
         match s {
-            State::Nop | State::Log => {}
+            State::Nop => {}
+            State::Log => self.load(Page::Log, Anim::None),
             State::Splash1 => {
                 log!(Info, TAG, "enter state splash1");
-                self.animations = true;
+                self.load(Page::Start, Anim::None);
             }
             State::Splash2 => {
                 log!(Info, TAG, "enter state splash2");
-                self.animations = true;
-                self.load(Screen::Splash2, Anim::FadeOn, 500);
-                self.drop_splash(Screen::Splash1);
+                let status = if crate::board::api::board_is_can_slave() {
+                    c"Waiting for CAN bus"
+                } else {
+                    c"Connecting..."
+                };
+                self.ui.set_status(&self.l, status);
+                self.load(Page::Connect, Anim::Fade);
             }
             State::Wait => {
-                // splash 2 stays until the system task shows the portal or
-                // the mining screen
+                // the page stays until the system task shows the portal or
+                // the main page
                 log!(Info, TAG, "enter state wait");
             }
             State::Portal => {
                 log!(Info, TAG, "enter state portal");
-                self.drop_splash(Screen::Splash2);
-                self.animations = true;
-                self.load(Screen::Portal, Anim::FadeOn, 500);
+                self.load(Page::Portal, Anim::Fade);
             }
             State::Mining => {
                 log!(Info, TAG, "enter state mining");
-                self.drop_splash(Screen::Splash2);
-                self.animations = true;
-                if previous == State::Global {
-                    self.load(Screen::Mining, Anim::MoveLeft, 350);
+                let anim = if previous == State::Details {
+                    Anim::Slide
                 } else {
-                    self.load(Screen::Mining, Anim::FadeOn, 500);
-                }
+                    Anim::Fade
+                };
+                self.load(self.main_page(), anim);
             }
-            State::Settings => {
-                log!(Info, TAG, "enter state settings screen");
-                self.animations = true;
-                self.load(Screen::Settings, Anim::MoveLeft, 350);
+            State::Hunt => {
+                log!(Info, TAG, "enter state block hunt");
+                // prices, blocks and fees for the next pages (stays on)
+                crate::services::apis_fetcher::enable_fetching();
+                self.load(Page::Hunt, Anim::Slide);
             }
-            State::Btc => {
-                log!(Info, TAG, "enter state btc screen");
-                self.animations = true;
-                self.load(Screen::Btc, Anim::MoveLeft, 350);
+            State::Clock => {
+                log!(Info, TAG, "enter state clock");
+                self.load(Page::Clock, Anim::Slide);
             }
-            State::Global => {
-                log!(Info, TAG, "enter state global stats");
-                self.animations = true;
-                self.load(Screen::Global, Anim::MoveLeft, 350);
+            State::Network => {
+                log!(Info, TAG, "enter state network");
+                self.load(Page::Network, Anim::Slide);
+            }
+            State::Details => {
+                log!(Info, TAG, "enter state details");
+                self.load(Page::Details, Anim::Slide);
             }
             State::ShowQr => {
                 log!(Info, TAG, "enter qr state");
-                self.animations = true;
-                self.load(Screen::Qr, Anim::FadeOn, 500);
+                self.load(Page::Otp, Anim::Fade);
             }
             State::Identify => {
                 log!(
@@ -371,9 +349,9 @@ impl Driver {
                 );
             }
             State::PowerOff => {
-                self.ui.power_off(&self.l);
-                self.animations = false;
-                self.load(Screen::PowerOff, Anim::None, 0);
+                self.countdown = None;
+                self.ui.hide_box(&self.l);
+                self.load(Page::Off, Anim::None);
                 return true;
             }
         }
@@ -414,26 +392,16 @@ impl Driver {
                 }
             }
             State::Portal => {}
-            State::Mining => {
+            State::Mining | State::Hunt | State::Clock | State::Network | State::Details => {
                 if !self.led_control(b1, b2) && b1 {
-                    crate::services::apis_fetcher::enable_fetching();
-                    self.enter(State::Settings, now);
-                }
-            }
-            State::Settings => {
-                if !self.led_control(b1, b2) && b1 {
-                    self.enter(State::Btc, now);
-                    crate::services::apis_fetcher::enable_fetching();
-                }
-            }
-            State::Btc => {
-                if !self.led_control(b1, b2) && b1 {
-                    self.enter(State::Global, now);
-                }
-            }
-            State::Global => {
-                if !self.led_control(b1, b2) && b1 {
-                    self.enter(State::Mining, now);
+                    let next = match self.state {
+                        State::Mining => State::Hunt,
+                        State::Hunt => State::Clock,
+                        State::Clock => State::Network,
+                        State::Network => State::Details,
+                        _ => State::Mining,
+                    };
+                    self.enter(next, now);
                 }
             }
             State::ShowQr => {
@@ -441,13 +409,13 @@ impl Driver {
                     // aborts the enrollment (and ends the overlay, as the
                     // web UI's cancel does)
                     crate::security::otp::disable_enrollment();
-                    self.overlay = false;
+                    self.overlay = self.fault;
                     self.enter(State::Mining, now);
                 }
             }
             State::Identify => {
                 if b1 || b2 || ms >= self.identify_ms as i64 {
-                    self.overlay = false;
+                    self.overlay = self.fault;
                     self.turn_on();
                     self.enter(State::Mining, now);
                 } else if (ms / 500) % 2 == 0 {
@@ -501,7 +469,7 @@ impl Driver {
         // and go independently and must not keep it open)
         let short = (e1 | e2) & btn::SHORTPRESS != 0;
         if short && self.found_block {
-            self.ui.hide_image(&self.l);
+            self.ui.hide_found_block(&self.l);
             self.found_block = false;
             // seen: the web UI's banner closes too
             crate::pool::manager::mark_last_block_seen();
@@ -555,13 +523,13 @@ impl Driver {
                     return;
                 }
                 let qr = crate::security::otp_device::qr();
-                if self.ui.create_qr(&self.l, qr.as_ref()) {
+                if self.ui.set_otp_qr(&self.l, qr.as_ref()) {
                     self.enter(State::ShowQr, now);
                 }
                 self.overlay = true;
             }
             Msg::HideQr => {
-                self.overlay = false;
+                self.overlay = self.fault;
                 self.enter(State::Mining, now);
             }
             Msg::Identify(ms) => {
@@ -574,39 +542,41 @@ impl Driver {
 
     /// `handleLvglTick()`: the LVGL timers; the time to sleep (ms).
     fn tick(&mut self) -> u32 {
+        // the real time: painting can take longer than a cycle
+        let now = now_us();
+        let ms = ((now - self.tick_us) / 1000).max(0);
+        self.tick_us += ms * 1000;
         // SAFETY: lock held (`self`)
         let wait = unsafe {
-            raw::lv_tick_inc(TICK_MS);
+            raw::lv_tick_inc(ms as u32);
             raw::lv_timer_handler()
         };
-        if self.animations {
-            // ~200 FPS for a while
-            self.animation_cycles += 1;
-            if self.animation_cycles > 80 {
-                self.animations = false;
-                self.animation_cycles = 0;
-            }
-            return wait.min(5);
-        }
-        if wait > 0 && wait < 50 {
-            wait
-        } else {
-            50
-        }
+        wait.clamp(5, 50)
     }
 
     /// One cycle of the task after the LVGL timers; true if the board is to
     /// be switched off.
     fn step(&mut self, now: i64) -> bool {
         let (mut b1, mut b2, mut both_long, off) = self.process_buttons(now);
-        if ANIMATION_RUNNING.load(Ordering::Acquire) {
+        if now < self.animation_until_us {
             (b1, b2, both_long) = (false, false, false);
+        }
+        if let Some(s) = self.pending.take() {
+            if s == State::Mining && self.state == State::Mining {
+                // the other main page was selected
+                self.load(self.main_page(), Anim::Fade);
+            } else {
+                self.enter(s, now);
+            }
         }
         self.handle_message(now);
         if self.overlay || self.found_block {
+            self.hide_countdown();
             self.turn_on();
         } else if self.auto_off {
             self.check_auto_off();
+        } else {
+            self.hide_countdown();
         }
         self.update_state(now, b1, b2, both_long) || off
     }
@@ -837,10 +807,9 @@ pub mod api {
     pub fn init() {
         let mut g = driver();
         if let Some(d) = g.as_mut() {
-            if let Some(s) = d.ui.screen(Screen::Splash1) {
-                s.load(&d.l, Anim::None, 0, 0);
-            }
-            d.enter(State::Splash1, now_us());
+            // at once for wait_for_splashs(), the page comes with the next cycle
+            STATE.store(State::Splash1 as u8, Ordering::Release);
+            d.pending = Some(State::Splash1);
             return;
         }
         log!(Info, c"INFO", "Setting Up TDisplayS3 Screen");
@@ -851,18 +820,21 @@ pub mod api {
         // SAFETY: the lock (`g`) is held, and the token lives in the driver
         // behind it
         let l = unsafe { Lvgl::assume_locked() };
-        let ui = Ui::new_loaded(&l);
+        let ui = Ui::new(&l);
         log!(Info, TAG, "Display LVGL animation");
         let mut d = Driver {
             l,
             ui,
             state: State::Nop,
             state_start_us: 0,
-            animations: false,
-            animation_cycles: 0,
+            pending: None,
+            animation_until_us: 0,
+            tick_us: now_us(),
+            large_hashrate: false,
             last_keypress_us: 0,
             on: false,
             overlay: false,
+            fault: false,
             found_block: false,
             identify_ms: 60_000,
             auto_off: false,
@@ -882,7 +854,7 @@ pub mod api {
             raw::xTaskCreatePinnedToCore(
                 Some(task),
                 c"lvgl Timer".as_ptr(),
-                6000,
+                8192,
                 core::ptr::null_mut(),
                 4,
                 core::ptr::null_mut(),
@@ -906,11 +878,13 @@ pub mod api {
         }
     }
 
-    /// The access point screen with its SSID.
+    /// The access point page with its SSID.
     pub fn portal_screen(ssid: &CStr) {
         with(|d| {
-            d.ui.set_ssid(&d.l, ssid);
-            d.enter(State::Portal, now_us());
+            if d.state != State::Portal {
+                d.ui.set_ssid(&d.l, ssid);
+                d.pending = Some(State::Portal);
+            }
         })
     }
 
@@ -920,24 +894,23 @@ pub mod api {
 
     pub fn set_network_icon(eth: bool) {
         with(|d| {
-            let icon = if eth { NetIcon::Eth } else { NetIcon::Wifi };
-            d.ui.set_net_icon(&d.l, icon)
+            let net = if eth { Net::Eth } else { Net::Wifi };
+            d.ui.set_net(&d.l, net)
         })
     }
 
     pub fn set_can_icon() {
-        with(|d| d.ui.set_net_icon(&d.l, NetIcon::Can))
+        with(|d| d.ui.set_net(&d.l, Net::Can))
     }
 
+    /// The main page (from the first values on).
     pub fn mining_screen() {
-        with(|d| {
-            d.enter(State::Mining, now_us());
-        })
+        update(0);
+        with(|d| d.pending = Some(State::Mining))
     }
 
     pub fn show_found_block() {
         with(|d| {
-            d.ui.hide_image(&d.l);
             if d.show_found_block {
                 d.ui.show_found_block(&d.l);
                 d.found_block = true;
@@ -945,58 +918,61 @@ pub mod api {
         })
     }
 
-    /// Closes the found-block image (the block was seen in the web UI).
+    /// Closes the found-block page (the block was seen in the web UI).
     pub fn hide_found_block() {
         with(|d| {
             if d.found_block {
-                d.ui.hide_image(&d.l);
+                d.ui.hide_found_block(&d.l);
                 d.found_block = false;
             }
         })
     }
 
-    /// The error overlay (replaces an open one).
-    pub fn show_error(text: &CStr, code: u32) {
+    /// The fault page (`system::error`), above the main page; the other
+    /// pages stay reachable with the button.
+    pub fn show_error(e: c_int, code: u32) {
         with(|d| {
-            d.ui.show_error(&d.l, text, code);
+            d.ui.show_fault(&d.l, e, code);
             d.overlay = true;
+            d.fault = true;
+            if d.on_other_page() {
+                d.pending = Some(State::Mining);
+            }
         })
     }
 
-    /// The mining pause box (in the error overlay's place).
+    /// The pause page (in the fault page's place).
     pub fn show_paused() {
         with(|d| {
             d.ui.show_paused(&d.l);
             d.overlay = true;
+            d.fault = true;
         })
     }
 
     pub fn hide_error() {
         with(|d| {
-            d.ui.hide_error(&d.l);
+            d.ui.hide_fault(&d.l);
             d.overlay = false;
+            d.fault = false;
         })
     }
 
     /// The values of all screens; `pool` the pool shown (0/1).
     pub fn update(pool: i32) {
-        with(|d| {
-            let (btc, global) = (d.state == State::Btc, d.state == State::Global);
-            d.ui.update(&d.l, pool, btc, global);
-            d.ui.update_settings(&d.l, pool);
-        })
+        let mut values = ui::collect(pool);
+        with(|d| d.ui.update(&d.l, &mut values))
     }
 
-    /// A text on the log screen (the self test).
+    /// A text on the log page (the self test).
     pub fn log(msg: &str) {
-        let msg = CString::new(msg.replace('\0', "")).unwrap_or_default();
+        // the page has seven lines
+        let msg = msg.replace(['\0', '\r'], "");
+        let lines: Vec<&str> = msg.lines().filter(|l| !l.trim().is_empty()).collect();
+        let msg = CString::new(lines.join("\n")).unwrap_or_default();
         with(|d| {
             d.ui.log(&d.l, &msg);
-            d.animations = true;
-            if let Some(s) = d.ui.screen(Screen::Log) {
-                s.load(&d.l, Anim::None, 500, 0);
-            }
-            d.enter(State::Log, now_us());
+            d.pending = Some(State::Log);
         })
     }
 }

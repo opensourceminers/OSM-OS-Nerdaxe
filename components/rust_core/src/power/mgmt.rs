@@ -14,6 +14,7 @@ use crate::config::sdkconfig;
 use crate::log::log;
 use crate::mining::pause;
 use crate::power::fan_control::{ChannelConfig, FanController, Fans, MAX_FANS};
+use crate::power::osm_guard::{self, BoardState, Hooks, TripLog};
 use crate::power::task::{Env, MiningState, PowerTask, Request, POLL_MS};
 
 const TAG: &CStr = c"power_management";
@@ -351,6 +352,114 @@ impl Env for Board {
             crate::system::clear_error(e);
         }
     }
+    fn osm(&mut self) -> Option<&mut impl Hooks> {
+        Some(self)
+    }
+}
+
+/// OSM: the regulator shutdown log in RTC memory (`osm_rtc.c`).
+#[cfg(target_os = "espidf")]
+mod trips {
+    use super::TripLog;
+    extern "C" {
+        fn osm_trip_log() -> *mut TripLog;
+        fn osm_trip_log_register();
+    }
+    // (only the power task uses it, and the shutdown handler, which that
+    // task starts or which runs once the others have stopped mattering)
+    pub fn get() -> TripLog {
+        // SAFETY: a static, aligned, always readable struct of the same layout
+        unsafe { osm_trip_log().read_volatile() }
+    }
+    pub fn set(l: TripLog) {
+        // SAFETY: as get()
+        unsafe { osm_trip_log().write_volatile(l) }
+    }
+    pub fn register() {
+        // SAFETY: registers a static handler, once at the task's start
+        unsafe { osm_trip_log_register() }
+    }
+}
+#[cfg(not(target_os = "espidf"))]
+mod trips {
+    use super::TripLog;
+    pub fn get() -> TripLog {
+        TripLog::default()
+    }
+    pub fn set(_: TripLog) {}
+    pub fn register() {}
+}
+
+fn set_num(key: &[u8], v: u16) {
+    use crate::util::ajson::{Json, Num};
+    config::set(key, Json::Num(Num::U(v as u64)));
+}
+
+impl Hooks for Board {
+    fn board(&mut self) -> BoardState {
+        let b = crate::board::api::info();
+        BoardState {
+            current_guard_a: b.current_guard_a,
+            temp_guard_margin_c: b.temp_guard_margin_c,
+            steps: b.tune_steps,
+            frequencies: b.frequencies,
+            mhz: b.asic_frequency as u16,
+            mv: b.asic_voltage_mv as u16,
+            has_hash_counter: b.has_hash_counter,
+            overheat_c: fan_get(0, 3),
+            running: b.initialized
+                && !b.shutdown
+                && !is_shutdown()
+                && crate::system::error().0 == crate::system::error::NONE,
+        }
+    }
+    fn now_us(&mut self) -> u64 {
+        crate::util::cutil::now_us() as u64
+    }
+    fn hashrate(&mut self) -> f32 {
+        crate::mining::hashrate::api::hashrate_monitor_total()
+    }
+    fn guard_voltage_mv(&mut self, mhz: u16) -> u16 {
+        crate::board::api::board_guard_voltage_mv(mhz as c_int) as u16
+    }
+    fn save_setting(&mut self, mhz: u16, mv: u16) {
+        set_num(b"asicfrequency", mhz);
+        set_num(b"asicvoltage", mv);
+        crate::board::api::board_load_settings();
+        config::nvs::request_flush();
+    }
+    fn optimizer_on(&mut self) -> bool {
+        config::cfg::auto_optimize()
+    }
+    fn tripped_mhz(&mut self) -> u16 {
+        config::get_u16(b"autoopt_trip", 0)
+    }
+    fn set_tripped_mhz(&mut self, mhz: u16) {
+        set_num(b"autoopt_trip", mhz);
+        config::nvs::request_flush();
+    }
+    fn trip_log(&mut self) -> TripLog {
+        trips::get()
+    }
+    fn set_trip_log(&mut self, l: TripLog) {
+        trips::set(l)
+    }
+    fn set_current_fault(&mut self, status: u32) {
+        crate::system::set_error(crate::system::error::IOUT_OC_FAULT, status);
+    }
+    fn restart(&mut self, saved: bool) {
+        if saved {
+            // the flush task writes the settings after ~100 ms
+            crate::idf::task::delay_ms(1000);
+        }
+        restart()
+    }
+}
+
+/// OSM: one line about the auto-optimizer for the API.
+pub fn optimizer_status() -> String {
+    TASK.get()
+        .map_or_else(|| "off".into(), |t| t.optimizer_status())
 }
 
 /// `what`: 0 RPM, 1 %, 2 overheated, 3 overheat threshold.
@@ -369,6 +478,11 @@ pub fn fan_get(ch: c_int, what: c_int) -> u16 {
 /// The task: fan polarity and controller, then the power loop.
 pub fn run() -> ! {
     BOARD_SET.store(true, Ordering::Release);
+    trips::set(osm_guard::trip_log_at_boot(
+        trips::get(),
+        crate::system::cold_start(),
+    ));
+    trips::register();
     sys::bapi_set_fan_polarity(sys::bapi_invert_fan_polarity());
     let n = sys::bapi_num_fans().max(0) as usize;
     let (cfg, max) = fan_config();

@@ -1,10 +1,11 @@
 # Golden outputs (the former C/C++ code), see tests/golden/mod.rs
 === profiles_match_the_former_constructors
-count 48
-sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
+count 60
+sha256 e708be830063a26d542293b387fdbe7fe9f13247fcf51e31db823bd97beea9dc
 --- sample 0
 | NerdAxe tps53667=false six_phase=false
 | device_model NerdAxe
+| display_name Nerdaxe
 | mining_agent NerdAxe
 | version 204
 | asic_model BM1366
@@ -28,7 +29,7 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | flip_screen true
 | num_temp_sensors 1
 | vr_max_temp 0
-| pid [Pid { target_temp: 55, p: 400, i: 10, d: 1000 }, Pid { target_temp: 65, p: 600, i: 10, d: 1000 }]
+| pid [Pid { target_temp: 60, p: 400, i: 10, d: 1000 }, Pid { target_temp: 65, p: 600, i: 10, d: 1000 }]
 | fan_mode0 -1
 | num_fans 1
 | fan_label0 Fan 1
@@ -43,13 +44,17 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | min_difficulty 64
 | min_difficulty_dual_pool 32
 | swarm_color #e7cf00
-| default_theme cosmic
+| default_theme dark
 | vr_frequency 36382
 | has_hash_counter true
 | tps53667 false
+| current_guard_a 0
+| temp_guard_margin_c 0
+| tune_steps []
 --- sample 1
 | NerdAxe tps53667=true six_phase=false
 | device_model NerdAxe
+| display_name Nerdaxe
 | mining_agent NerdAxe
 | version 204
 | asic_model BM1366
@@ -73,7 +78,7 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | flip_screen true
 | num_temp_sensors 1
 | vr_max_temp 0
-| pid [Pid { target_temp: 55, p: 400, i: 10, d: 1000 }, Pid { target_temp: 65, p: 600, i: 10, d: 1000 }]
+| pid [Pid { target_temp: 60, p: 400, i: 10, d: 1000 }, Pid { target_temp: 65, p: 600, i: 10, d: 1000 }]
 | fan_mode0 -1
 | num_fans 1
 | fan_label0 Fan 1
@@ -88,13 +93,17 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | min_difficulty 64
 | min_difficulty_dual_pool 32
 | swarm_color #e7cf00
-| default_theme cosmic
+| default_theme dark
 | vr_frequency 36382
 | has_hash_counter true
 | tps53667 false
+| current_guard_a 0
+| temp_guard_margin_c 0
+| tune_steps []
 --- sample 2
 | NerdAxe tps53667=false six_phase=true
 | device_model NerdAxe
+| display_name Nerdaxe
 | mining_agent NerdAxe
 | version 204
 | asic_model BM1366
@@ -118,7 +127,7 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | flip_screen true
 | num_temp_sensors 1
 | vr_max_temp 0
-| pid [Pid { target_temp: 55, p: 400, i: 10, d: 1000 }, Pid { target_temp: 65, p: 600, i: 10, d: 1000 }]
+| pid [Pid { target_temp: 60, p: 400, i: 10, d: 1000 }, Pid { target_temp: 65, p: 600, i: 10, d: 1000 }]
 | fan_mode0 -1
 | num_fans 1
 | fan_label0 Fan 1
@@ -133,13 +142,17 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | min_difficulty 64
 | min_difficulty_dual_pool 32
 | swarm_color #e7cf00
-| default_theme cosmic
+| default_theme dark
 | vr_frequency 36382
 | has_hash_counter true
 | tps53667 false
+| current_guard_a 0
+| temp_guard_margin_c 0
+| tune_steps []
 --- sample 3
 | NerdAxe tps53667=true six_phase=true
 | device_model NerdAxe
+| display_name Nerdaxe
 | mining_agent NerdAxe
 | version 204
 | asic_model BM1366
@@ -163,7 +176,7 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | flip_screen true
 | num_temp_sensors 1
 | vr_max_temp 0
-| pid [Pid { target_temp: 55, p: 400, i: 10, d: 1000 }, Pid { target_temp: 65, p: 600, i: 10, d: 1000 }]
+| pid [Pid { target_temp: 60, p: 400, i: 10, d: 1000 }, Pid { target_temp: 65, p: 600, i: 10, d: 1000 }]
 | fan_mode0 -1
 | num_fans 1
 | fan_label0 Fan 1
@@ -178,21 +191,25 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | min_difficulty 64
 | min_difficulty_dual_pool 32
 | swarm_color #e7cf00
-| default_theme cosmic
+| default_theme dark
 | vr_frequency 36382
 | has_hash_counter true
 | tps53667 false
+| current_guard_a 0
+| temp_guard_margin_c 0
+| tune_steps []
 --- sample 4
 | NerdAxeGamma tps53667=false six_phase=false
 | device_model NerdAxeGamma
+| display_name Nerdaxe Gamma
 | mining_agent NerdAxe
 | version 200
 | asic_model BM1370
 | asic_count 1
 | job_interval_ms 1500
-| frequencies [500, 515, 525, 550, 575]
+| frequencies [500, 515, 525, 550, 575, 650]
 | voltages [1120, 1130, 1140, 1150, 1160, 1170, 1180, 1190, 1200]
-| default_frequency 515
+| default_frequency 650
 | default_voltage_mv 1150
 | abs_max_frequency 0
 | abs_min_voltage_mv 0
@@ -223,21 +240,25 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | min_difficulty 512
 | min_difficulty_dual_pool 256
 | swarm_color #e7cf00
-| default_theme cosmic
+| default_theme dark
 | vr_frequency 25011
 | has_hash_counter true
 | tps53667 false
+| current_guard_a 0
+| temp_guard_margin_c 0
+| tune_steps []
 --- sample 5
 | NerdAxeGamma tps53667=true six_phase=false
 | device_model NerdAxeGamma
+| display_name Nerdaxe Gamma
 | mining_agent NerdAxe
 | version 200
 | asic_model BM1370
 | asic_count 1
 | job_interval_ms 1500
-| frequencies [500, 515, 525, 550, 575]
+| frequencies [500, 515, 525, 550, 575, 650]
 | voltages [1120, 1130, 1140, 1150, 1160, 1170, 1180, 1190, 1200]
-| default_frequency 515
+| default_frequency 650
 | default_voltage_mv 1150
 | abs_max_frequency 0
 | abs_min_voltage_mv 0
@@ -268,21 +289,25 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | min_difficulty 512
 | min_difficulty_dual_pool 256
 | swarm_color #e7cf00
-| default_theme cosmic
+| default_theme dark
 | vr_frequency 25011
 | has_hash_counter true
 | tps53667 false
+| current_guard_a 0
+| temp_guard_margin_c 0
+| tune_steps []
 --- sample 6
 | NerdAxeGamma tps53667=false six_phase=true
 | device_model NerdAxeGamma
+| display_name Nerdaxe Gamma
 | mining_agent NerdAxe
 | version 200
 | asic_model BM1370
 | asic_count 1
 | job_interval_ms 1500
-| frequencies [500, 515, 525, 550, 575]
+| frequencies [500, 515, 525, 550, 575, 650]
 | voltages [1120, 1130, 1140, 1150, 1160, 1170, 1180, 1190, 1200]
-| default_frequency 515
+| default_frequency 650
 | default_voltage_mv 1150
 | abs_max_frequency 0
 | abs_min_voltage_mv 0
@@ -313,21 +338,25 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | min_difficulty 512
 | min_difficulty_dual_pool 256
 | swarm_color #e7cf00
-| default_theme cosmic
+| default_theme dark
 | vr_frequency 25011
 | has_hash_counter true
 | tps53667 false
+| current_guard_a 0
+| temp_guard_margin_c 0
+| tune_steps []
 --- sample 7
 | NerdAxeGamma tps53667=true six_phase=true
 | device_model NerdAxeGamma
+| display_name Nerdaxe Gamma
 | mining_agent NerdAxe
 | version 200
 | asic_model BM1370
 | asic_count 1
 | job_interval_ms 1500
-| frequencies [500, 515, 525, 550, 575]
+| frequencies [500, 515, 525, 550, 575, 650]
 | voltages [1120, 1130, 1140, 1150, 1160, 1170, 1180, 1190, 1200]
-| default_frequency 515
+| default_frequency 650
 | default_voltage_mv 1150
 | abs_max_frequency 0
 | abs_min_voltage_mv 0
@@ -358,7 +387,10 @@ sha256 8136d9dee11708832d2c60acc5578071e307afd7a2af9024f7c7f448977ea64f
 | min_difficulty 512
 | min_difficulty_dual_pool 256
 | swarm_color #e7cf00
-| default_theme cosmic
+| default_theme dark
 | vr_frequency 25011
 | has_hash_counter true
 | tps53667 false
+| current_guard_a 0
+| temp_guard_margin_c 0
+| tune_steps []

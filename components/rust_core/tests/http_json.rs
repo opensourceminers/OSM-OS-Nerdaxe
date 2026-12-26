@@ -226,6 +226,10 @@ fn snapshot(r: &mut Rng, temps: &mut Vec<f32>) -> SystemInfo {
         invert_screen: r.bool(),
         auto_screen_off: r.bool(),
         auto_screen_off_timeout: 30,
+        large_hashrate: false,
+        auto_optimize: false,
+        auto_optimize_supported: false,
+        auto_optimize_status: "off".into(),
         invert_fan_polarity: r.bool(),
         stratum_keep: r.bool(),
         vr_frequency: r.next() as u32,
@@ -456,6 +460,7 @@ fn v2_system_and_identify() {
     for _ in 0..1000 {
         let v = V2System {
             device_model: pick(&mut r),
+            display_name: Some(c"Open Nexus S1".into()),
             asic_model: pick(&mut r),
             version: pick(&mut r),
             uptime_seconds: r.below(1 << 40) as i64,
@@ -621,6 +626,10 @@ fn v2_settings() {
             invert_screen: r.bool(),
             auto_screen_off: r.bool(),
             auto_screen_off_timeout: 30,
+            large_hashrate: false,
+            auto_optimize: false,
+            auto_optimize_supported: false,
+            auto_optimize_status: "off".into(),
         };
         let rust = String::from_utf8(v2_settings::v2_settings(&s).serialize()).unwrap();
         rec.add(rust);

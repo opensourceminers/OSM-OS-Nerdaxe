@@ -85,6 +85,15 @@ pub fn set(key: &[u8], value: Json) {
     with(|s| s.set(key, value));
 }
 
+/// OSM: removes a value, the default applies again.
+pub fn remove(key: &[u8]) {
+    with(|s| {
+        let n = s.doc.len();
+        s.doc.retain(|(k, _)| k != key);
+        s.dirty |= s.doc.len() != n;
+    });
+}
+
 pub fn get_u16(key: &[u8], def: u16) -> u16 {
     with(|s| match s.get(key) {
         Json::Null => def,

@@ -43,7 +43,7 @@ pub const LEGACY_STR_KEYS: [&CStr; 20] = [
     c"fbsv2_authpk",
 ];
 
-pub const LEGACY_U16_KEYS: [&CStr; 52] = [
+pub const LEGACY_U16_KEYS: [&CStr; 53] = [
     c"stratumport",
     c"stratumesub",
     c"stratumtls",
@@ -55,6 +55,7 @@ pub const LEGACY_U16_KEYS: [&CStr; 52] = [
     c"asicvoltage",
     c"asicjobinterval",
     c"flipscreen",
+    c"largehashrate",
     c"invertscreen",
     c"pwmfanpol",
     c"autofanspeed",

@@ -259,6 +259,13 @@ pub fn error() -> (c_int, u32) {
     (s.error, s.error_code)
 }
 
+/// OSM: the device was off or its reset is unknown: RTC memory is random.
+pub fn cold_start() -> bool {
+    // SAFETY: esp_reset_reason takes no arguments and only reads the stored reason
+    let reason = unsafe { sys::esp_reset_reason() } as c_int;
+    [rst::POWERON, rst::BROWNOUT, rst::UNKNOWN, rst::EXT].contains(&reason)
+}
+
 /// Reads and logs the reset reason (once at boot); the `esp_reset_reason_t`.
 pub fn read_reset_reason() -> c_int {
     // SAFETY: esp_reset_reason takes no arguments and only reads the stored reason
@@ -328,12 +335,12 @@ enum Overlay {
 }
 
 impl Overlay {
-    fn show(&mut self, text: &CStr, code: u32) {
+    fn show(&mut self, e: c_int, code: u32) {
         // an error is already shown
         if matches!(*self, Overlay::Error(c) if c != 0) {
             return;
         }
-        crate::display::show_error(text, code);
+        crate::display::show_error(e, code);
         *self = Overlay::Error(code);
     }
 
@@ -443,7 +450,7 @@ pub fn run() -> ! {
 
         let (e, code) = error();
         if e != error::NONE {
-            overlay.show(error_text(e), code);
+            overlay.show(e, code);
         } else if crate::mining::pause::state() != crate::mining::pause::State::Running {
             overlay.paused();
         } else {

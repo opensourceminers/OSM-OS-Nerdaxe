@@ -29,7 +29,24 @@ $nb-themes: nb-register-theme((
   slide-out-shadow-color-rtl: 0 4px 14px 0 #8f9bb3,
 
   gauge-bg: #c0c0c0,
-  gauge-value-color: #2d8ad7,
+  gauge-value-color: #ff6500,
+
+  // OSM-Branding: Orange des Logos "OpenSourceMiners 02" als Primärfarbe
+  color-primary-100: #ffede0,
+  color-primary-200: #ffd4b8,
+  color-primary-300: #ffb385,
+  color-primary-400: #ff8b3d,
+  color-primary-500: #ff6500,
+  color-primary-600: #e05900,
+  color-primary-700: #b24700,
+  color-primary-800: #8a3700,
+  color-primary-900: #662900,
+  color-primary-transparent-100: rgba(255, 101, 0, 0.08),
+  color-primary-transparent-200: rgba(255, 101, 0, 0.16),
+  color-primary-transparent-300: rgba(255, 101, 0, 0.24),
+  color-primary-transparent-400: rgba(255, 101, 0, 0.32),
+  color-primary-transparent-500: rgba(255, 101, 0, 0.4),
+  color-primary-transparent-600: rgba(255, 101, 0, 0.48),
 ), default, default);
 
 $nb-themes: nb-register-theme((
@@ -107,11 +124,51 @@ $nb-themes: nb-register-theme((
 
   select-min-width: 6rem,
 
-  slide-out-background: linear-gradient(270deg, #222b45 0%, #151a30 100%),
-  slide-out-shadow-color: 0 4px 14px 0 #8f9bb3,
-  slide-out-shadow-color-rtl: 0 4px 14px 0 #8f9bb3,
-  gauge-bg: #304562,
-  gauge-value-color: #64B5F6,
+  slide-out-background: linear-gradient(270deg, #181818 0%, #0e0e0e 100%),
+  slide-out-shadow-color: 0 4px 14px 0 #000000,
+  slide-out-shadow-color-rtl: 0 4px 14px 0 #000000,
+  gauge-bg: #333333,
+  gauge-value-color: #ff6500,
+
+  shadow: 0 0.5rem 1rem 0 rgba(0, 0, 0, 0.5),
+
+  // neutrale Grautöne wie auf dem Display (osm_screens.cpp) statt Nebular-Blaugrau
+  color-basic-100: #f5f5f5,
+  color-basic-200: #d4d4d4,
+  color-basic-300: #bdbdbd,
+  color-basic-400: #a3a3a3,
+  color-basic-500: #737373,
+  color-basic-600: #525252,
+  color-basic-700: #333333,
+  color-basic-800: #181818,
+  color-basic-900: #141414,
+  color-basic-1000: #0e0e0e,
+  color-basic-1100: #000000,
+  color-basic-transparent-100: rgba(115, 115, 115, 0.08),
+  color-basic-transparent-200: rgba(115, 115, 115, 0.16),
+  color-basic-transparent-300: rgba(115, 115, 115, 0.24),
+  color-basic-transparent-400: rgba(115, 115, 115, 0.32),
+  color-basic-transparent-500: rgba(115, 115, 115, 0.4),
+  color-basic-transparent-600: rgba(115, 115, 115, 0.48),
+  border-basic-color-3: #262626,
+  border-basic-color-4: #333333,
+
+  // OSM-Branding: Orange des Logos "OpenSourceMiners 02" als Primärfarbe
+  color-primary-100: #ffede0,
+  color-primary-200: #ffd4b8,
+  color-primary-300: #ffb385,
+  color-primary-400: #ff8b3d,
+  color-primary-500: #ff6500,
+  color-primary-600: #e05900,
+  color-primary-700: #b24700,
+  color-primary-800: #8a3700,
+  color-primary-900: #662900,
+  color-primary-transparent-100: rgba(255, 101, 0, 0.08),
+  color-primary-transparent-200: rgba(255, 101, 0, 0.16),
+  color-primary-transparent-300: rgba(255, 101, 0, 0.24),
+  color-primary-transparent-400: rgba(255, 101, 0, 0.32),
+  color-primary-transparent-500: rgba(255, 101, 0, 0.4),
+  color-primary-transparent-600: rgba(255, 101, 0, 0.48),
 
 ), dark, dark);
 

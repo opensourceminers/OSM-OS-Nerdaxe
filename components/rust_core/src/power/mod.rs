@@ -2,4 +2,5 @@
 
 pub mod fan_control;
 pub mod mgmt;
+pub mod osm_guard;
 pub mod task;

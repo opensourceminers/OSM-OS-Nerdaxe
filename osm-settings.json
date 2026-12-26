@@ -1,0 +1,70 @@
+{
+  "_comment": [
+    "Einzige Quelle der Wahrheit fuer alle OSM-Auslieferungseinstellungen dieses Forks.",
+    "Nicht Kconfig, sdkconfig.defaults oder profile.rs von Hand aendern - hier",
+    "aendern und danach 'python3 tools/osm_settings.py --apply' laufen lassen.",
+    "Die CI prueft bei jedem Release mit '--check', dass die Images dazu passen."
+  ],
+  "general": {
+    "hostname": "OSM-Miner",
+    "wifi_ssid": "IOT",
+    "_wifi_password_comment": [
+      "Das WLAN-Passwort steht nicht im Quellcode. Im Repo bleibt wifi_password leer.",
+      "Der Build-Workflow setzt es beim Bauen aus dem Repo-Secret OSM_WIFI_PASSWORD ein",
+      "('tools/osm_settings.py --apply --secrets'). Fehlt das Secret, bricht der Build ab."
+    ],
+    "wifi_password": "",
+    "wifi_password_secret": "OSM_WIFI_PASSWORD",
+    "fan_mode": "pid",
+    "fan_target_temp": 60,
+    "overheat_temp": 70,
+    "pool": {
+      "url": "pool.bitaxe.de",
+      "port": 3333,
+      "user": "bc1q2k6v6twun90y6fvqcw5jylu94x8y897wl9z2j8.bitaxe_de",
+      "password": "x"
+    },
+    "backup_pool": {
+      "url": "pool.opensourceminers.de",
+      "port": 3333,
+      "user": "bc1q2k6v6twun90y6fvqcw5jylu94x8y897wl9z2j8.bitaxe_de",
+      "password": "x"
+    }
+  },
+  "_devices_comment": [
+    "Schluessel = Markierung '// osm: <geraet>' in components/rust_core/src/board/profile.rs.",
+    "Gesetzt werden nur Auslieferungstakt und Kernspannung; Regler-, Pin- und",
+    "Schutzeinstellungen bleiben unveraendert vom Upstream."
+  ],
+  "devices": {
+    "nerdaxegaia": {
+      "_name": "Nerdaxe Gaia",
+      "_comment": "2,5 TH/s (Copper Pro 3 TH/s, eigenes Image). Betreiber-Entscheidung 03.12.2026 nach Messreihe an vier Geraeten mit Serienkuehler (messungen/2026-12-03-gaia-normal): 380/940 lief mit 2,6 TH/s, aber Luefter 100 %, Chip 63-66 C und beim stromhungrigsten Geraet nur 0,3 A unter dem Stromwaechter. 360/940: 2,47-2,50 TH/s, 28,3-28,9 A, Chip 63-64 C. Mehr holt die Auto-Optimierung (Schalter), wenn Raum und Geraet es hergeben.",
+      "frequency": 360,
+      "core_voltage": 940
+    },
+    "nerdaxegaiapro": {
+      "_name": "Nerdaxe Gaia Pro",
+      "_comment": "Betreiber 02.12.2026 abends: zurueck auf 440/1020. Reglerstrom bei 440/1020 an zwei Geraeten 28,9 und 30,1 A, bei 450/1030 29,8 und 31,3 A (Schutzabschaltung 33 A); laut Betreiber loesen einzelne Copper Pro schon bei 440/1020 aus. 440/1020 bringt gemessen 2,97 und 3,02 TH/s. 450/460 MHz bleiben in der Auswahl.",
+      "frequency": 440,
+      "core_voltage": 1020
+    },
+    "nerdaxegamma": {
+      "_name": "Nerdaxe Gamma",
+      "frequency": 650,
+      "core_voltage": 1150
+    },
+    "nexuss1": {
+      "_name": "Nexus S1-2 (2x BM1373)",
+      "_comment": "Kennfeld 11.12.2026: 800 MHz / 1150 mV je Chip = 11,03 TH/s bei 154 W (Vout x Iout), gleiche Hashrate wie 1175 mV mit 9,5 W weniger. Werkswert 800/1150 (Betreiber 11.12.2026).",
+      "frequency": 800,
+      "core_voltage": 1150
+    },
+    "nexuss1_1": {
+      "_name": "Nexus S1-1 (1x BM1373)",
+      "_comment": "Werkswert vorerst wie die Hersteller-Firmware (875 MHz / 1225 mV, 5,6 TH/s Firmware-Anzeige, 11.12.2026). Kennfeld steht noch aus.",
+      "frequency": 875,
+      "core_voltage": 1225
+    }
+  }
+}

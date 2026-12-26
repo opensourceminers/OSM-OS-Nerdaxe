@@ -86,6 +86,12 @@ pub struct V2Settings {
     pub auto_screen_off: bool,
     /// seconds
     pub auto_screen_off_timeout: u32,
+    /// OSM: the large hashrate page is the display's main screen
+    pub large_hashrate: bool,
+    /// OSM: the auto-optimizer
+    pub auto_optimize: bool,
+    pub auto_optimize_supported: bool,
+    pub auto_optimize_status: String,
 }
 
 /// `GET /api/v2/settings`
@@ -166,7 +172,14 @@ pub fn v2_settings(s: &V2Settings) -> Json {
         .int("flipScreen", s.flip_screen as i64)
         .int("invertScreen", s.invert_screen as i64)
         .int("autoScreenOff", s.auto_screen_off as i64)
-        .int("autoScreenOffTimeout", s.auto_screen_off_timeout as i64);
+        .int("autoScreenOffTimeout", s.auto_screen_off_timeout as i64)
+        .int("largeHashrate", s.large_hashrate as i64)
+        .bool("autoOptimize", s.auto_optimize)
+        .bool("autoOptimizeSupported", s.auto_optimize_supported)
+        .set(
+            "autoOptimizeStatus",
+            Json::Str(s.auto_optimize_status.as_bytes().into()),
+        );
     d.into()
 }
 
@@ -188,6 +201,8 @@ pub fn settings_v2(doc: &Json) -> Vec<Write> {
     );
     out.num(S::VrFrequency, 0, uint(f("vrFrequency"), 0xffff_ffff));
     out.bool(S::FlipScreen, 0, boolean(f("flipScreen")));
+    out.bool(S::LargeHashrate, 0, boolean(f("largeHashrate")));
+    out.bool(S::AutoOptimize, 0, boolean(f("autoOptimize")));
     out.bool(S::InvertScreen, 0, boolean(f("invertScreen")));
     out.bool(S::AutoScreenOff, 0, boolean(f("autoScreenOff")));
     out.num(
@@ -332,6 +347,10 @@ pub(crate) fn v2_settings_doc() -> crate::util::ajson::Json {
     v.invert_screen = cfg::invert_screen();
     v.auto_screen_off = cfg::auto_screen_off();
     v.auto_screen_off_timeout = cfg::screen_off_secs();
+    v.large_hashrate = cfg::large_hashrate();
+    v.auto_optimize = cfg::auto_optimize();
+    v.auto_optimize_supported = !b.tune_steps.is_empty();
+    v.auto_optimize_status = crate::power::mgmt::optimizer_status();
 
     v2_settings(&v)
 }

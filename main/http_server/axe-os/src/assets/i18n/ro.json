@@ -168,6 +168,10 @@
     "FREQUENCY": "Frecvență",
     "VOLTAGE": "Tensiune",
     "CORE_VOLTAGE": "Tensiune core",
+    "AUTO_OPTIMIZE": "Auto-optimizare",
+    "AUTO_OPTIMIZE_ENABLE": "Ajustează automat frecvența și tensiunea",
+    "AUTO_OPTIMIZE_HINT": "Încearcă treapta următoare când curentul și temperatura au rezervă, o păstrează doar dacă hashrate-ul crește și coboară când minerul se încălzește prea mult sau atinge limita de curent a regulatorului. Cât timp este activă, firmware-ul alege frecvența și tensiunea.",
+    "AUTO_OPTIMIZE_STATUS": "Stare",
     "FAN_SPEED": "Viteză ventilator",
     "AUTO_FAN": "Control ventilator automat",
     "TEMPERATURE_TARGET": "Temperatură țintă",
@@ -444,6 +448,8 @@
     "STEP_ERROR": "Eroare",
     "STEP_UNKNOWN": "Necunoscut",
     "RELEASE_AND_UPDATE": "Versiune și actualizare",
+    "RELEASE_AND_UPDATE_OSM": "Release & Update OSM",
+    "RELEASE_AND_UPDATE_OFFICIAL": "Release & Update NerdOS (oficial)",
     "EXPECTED_FILE": "Fișier așteptat",
     "SELECT_RELEASE": "Selectează versiune",
     "FILENAME": "Nume fișier",
@@ -501,6 +507,7 @@
     "FLIP_SCREEN": "Răsturnă ecran",
     "AUTO_SCREEN_OFF": "Oprire ecran automată",
     "AUTO_SCREEN_OFF_TIMEOUT": "Oprire ecran după (secunde)",
+    "LARGE_HASHRATE": "Hashrate mare ca ecran principal",
     "STRATUM_KEEPALIVE": "Activează TCP Keepalive Stratum",
     "CUSTOM_MEMPOOL": "Endpoint Mempool personalizat",
     "HEADER_INFO": "Afișează numele, IP-ul și pool-ul în antet",
@@ -566,7 +573,7 @@
     "TITLE": "AJUTOR"
   },
   "FOOTER": {
-    "POWERED_BY": "Alimentat de <a href=\"https://github.com/akveo/ngx-admin\" target=\"_blank\">ngx-admin</a> și <a href=\"https://akveo.github.io/nebular\" target=\"_blank\">Nebular</a>."
+    "POWERED_BY": "Powered by <a href=\"https://opensourceminers.de\" target=\"_blank\">Opensourceminers.de</a>"
   },
   "UNITS": {
     "HASHRATE": "GH/s",

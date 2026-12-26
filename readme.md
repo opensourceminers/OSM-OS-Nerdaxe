@@ -1,3 +1,29 @@
+# OSM-OS Nerdaxe
+
+Offene Firmware von [Open Source Miners](https://opensourceminers.de) für NerdAxe, NerdQAxe und verwandte
+Bitcoin-Miner. Basis ist [NerdOS in Rust](https://github.com/shufps/nerd-os-rs) von shufps, Version 2.0.0.
+Der Originalstand ist als eigener Commit importiert, alle OSM-Änderungen liegen darüber.
+
+- **Display:** eigene Oberfläche, von der Firmware gezeichnet (`main/displays/osm`). Alle Seiten lassen sich ohne
+  Gerät ansehen: `tools/display_sim/run.sh <Ordner>`.
+- **Auslieferungseinstellungen** in [`osm-settings.json`](osm-settings.json). Die CI prüft vor jedem Build, dass die
+  Images dazu passen (`tools/osm_settings.py --check`).
+- **Zusätzliche Geräte:** Nerdaxe Gaia Copper Pro (`NERDAXEGAIAPRO`), Open Nexus S1 (`NEXUSS1_1`, 1× BM1373) und
+  Open Nexus S2 (`NEXUSS1`, 2× BM1373). Vor dem Hochfahren prüft die Nexus-Firmware, ob das Image zur Chipzahl passt.
+- **Nerdaxe Gaia und Copper Pro:** Neustart nach einer Reglerabschaltung, Temperaturwächter und Auto-Optimierung
+  (ab Werk aus), siehe `components/rust_core/src/power/osm_guard.rs`.
+- **Weboberfläche** im OSM-Design, Updates wahlweise aus den OSM-Releases oder vom Original.
+- **Versionen:** `v<NerdOS-Version>-osm`, weitere OSM-Stände darauf `v<NerdOS-Version>.<Zähler>-osm`.
+
+Die frühere Firmware auf C++-Basis (v1.1.3) liegt im Zweig `osm`.
+
+Flashen im Browser: [flasher.opensourceminers.de](https://flasher.opensourceminers.de) und
+[flasher.bitaxe.de](https://flasher.bitaxe.de) · Lizenz: GPLv3 (wie das Original)
+
+---
+
+Es folgt die Beschreibung des Originals:
+
 [![](https://dcbadge.vercel.app/api/server/3E8ca2dkcC)](https://discord.gg/3E8ca2dkcC)
 
 # NerdOS (Rust)

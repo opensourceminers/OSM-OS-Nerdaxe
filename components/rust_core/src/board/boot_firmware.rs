@@ -128,6 +128,9 @@ fn board_id() -> Option<crate::board::profile::BoardId> {
         "NERDOCTAXEGAMMA" => NerdOctaxeGamma,
         "Q1370" => Q1370,
         "Q1373" => Q1373,
+        "NERDAXEGAIAPRO" => NerdAxeGaiaPro,
+        "NEXUSS1" => NexusS1,
+        "NEXUSS1_1" => NexusS1_1,
         _ => return None,
     })
 }
@@ -235,8 +238,8 @@ impl Hooks for Firmware {
             return;
         }
         self.eth_started = true;
-        // a HAT on the board's pins (no reset line, no interrupt), else the
-        // on-board W5500's defaults
+        // a HAT on the board's pins (no reset line, no interrupt), the
+        // Nexus' own W5500, else the on-board W5500's defaults
         if let Some(p) = crate::board::get().and_then(|b| b.eth_pins()) {
             crate::drivers::w5500::set_pins(
                 p.sclk,
@@ -244,7 +247,7 @@ impl Hooks for Firmware {
                 p.miso,
                 p.cs,
                 crate::drivers::w5500::GPIO_NC,
-                crate::drivers::w5500::GPIO_NC,
+                p.irq,
             );
         }
         crate::net::network::api::network_early_eth_init();
@@ -349,7 +352,7 @@ impl Hooks for Firmware {
     }
 
     fn start_system_tasks(&mut self) {
-        task(crate::system::api::system_task, c"SYSTEM_task", 6144, 3);
+        task(crate::system::api::system_task, c"SYSTEM_task", 7168, 3);
         task(
             crate::power::mgmt::api::pm_task,
             c"power mangement",
@@ -456,8 +459,10 @@ impl Hooks for Firmware {
     }
 
     fn has_pool_user(&mut self) -> bool {
-        // without the Kconfig default: no user configured, no mining
-        !cfg_str(b"stratumuser", "").is_empty()
+        // OSM: with the image's default user, as the stratum client: a
+        // factory image starts with an empty NVS and would otherwise join
+        // the WiFi with the preset pool but never start mining
+        !crate::config::cfg::stratum_user(0).is_empty()
     }
 
     fn ap_off_once(&mut self) {

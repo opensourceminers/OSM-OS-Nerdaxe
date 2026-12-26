@@ -168,6 +168,10 @@
     "FREQUENCY": "Frekvens",
     "VOLTAGE": "Spænding",
     "CORE_VOLTAGE": "Kernespænding",
+    "AUTO_OPTIMIZE": "Auto-optimering",
+    "AUTO_OPTIMIZE_ENABLE": "Juster frekvens og spænding automatisk",
+    "AUTO_OPTIMIZE_HINT": "Prøver næste trin, når strøm og temperatur har reserve, beholder det kun hvis hashraten stiger, og går ned, når mineren bliver for varm eller når regulatorens strømgrænse. Mens den er slået til, vælger firmwaren frekvens og spænding.",
+    "AUTO_OPTIMIZE_STATUS": "Status",
     "FAN_SPEED": "Ventilatorhastighed",
     "AUTO_FAN": "Automatisk ventilatorstyring",
     "TEMPERATURE_TARGET": "Temperaturmål",
@@ -442,6 +446,8 @@
     "STEP_ERROR": "Fejl",
     "STEP_UNKNOWN": "Ukendt",
     "RELEASE_AND_UPDATE": "Udgivelse & opdatering",
+    "RELEASE_AND_UPDATE_OSM": "Release & Update OSM",
+    "RELEASE_AND_UPDATE_OFFICIAL": "Release & Update NerdOS (officiel)",
     "EXPECTED_FILE": "Forventet fil",
     "SELECT_RELEASE": "Vælg udgivelse",
     "FILENAME": "Filnavn",
@@ -499,6 +505,7 @@
     "FLIP_SCREEN": "Vend skærmen",
     "AUTO_SCREEN_OFF": "Automatisk slukning af skærm",
     "AUTO_SCREEN_OFF_TIMEOUT": "Sluk skærm efter (sekunder)",
+    "LARGE_HASHRATE": "Stor hashrate som hovedskærm på displayet",
     "STRATUM_KEEPALIVE": "Aktivér stratum TCP-keepalive",
     "CUSTOM_MEMPOOL": "Brugerdefineret mempool-endpoint",
     "HEADER_INFO": "Vis navn, IP og pool i overskriften",
@@ -564,7 +571,7 @@
     "TITLE": "HJÆLP"
   },
   "FOOTER": {
-    "POWERED_BY": "Drevet af <a href=\"https://github.com/akveo/ngx-admin\" target=\"_blank\">ngx-admin</a> og <a href=\"https://akveo.github.io/nebular\" target=\"_blank\">Nebular</a>."
+    "POWERED_BY": "Powered by <a href=\"https://opensourceminers.de\" target=\"_blank\">Opensourceminers.de</a>"
   },
   "UNITS": {
     "HASHRATE": "GH/s",

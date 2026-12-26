@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use crate::log::log;
 pub use crate::mining::pause::{Request, State as MiningState};
+use crate::power::osm_guard::{Guard, Hooks, Readings};
 use crate::util::cutil::fixed;
 
 const TAG: &CStr = c"power_management";
@@ -83,6 +84,8 @@ pub trait Env {
     fn resume_board(&mut self) -> bool;
     /// The hardware errors (overheat, regulator faults) cleared.
     fn clear_hardware_errors(&mut self);
+    /// OSM: the hooks of the guards and the auto-optimizer, None without.
+    fn osm(&mut self) -> Option<&mut impl Hooks>;
 }
 
 /// The values the other tasks read (single-word atomics).
@@ -116,6 +119,9 @@ struct Last {
     /// a lower core voltage waits for the frequency ramp down (logged once)
     voltage_waits: bool,
     pause: Pause,
+    /// OSM: the last regulator reading, None until there is one
+    regulator: Option<(f32, f32)>,
+    osm: Guard,
 }
 
 /// The pause state machine (a step per cycle).
@@ -142,6 +148,8 @@ pub struct PowerTask {
     use_max_temp: bool,
     last: Mutex<Last>,
     out: Published,
+    /// OSM: the auto-optimizer's state for the API
+    optimizer_status: Mutex<String>,
 }
 
 /// `std::max(a, b)`: `b` only if `a < b` (a NaN `b` is ignored).
@@ -163,6 +171,40 @@ impl PowerTask {
             use_max_temp,
             last: Mutex::new(Last::default()),
             out: Published::default(),
+            optimizer_status: Mutex::new("off".into()),
+        }
+    }
+
+    /// OSM: one line about the auto-optimizer.
+    pub fn optimizer_status(&self) -> String {
+        self.optimizer_status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// OSM: restart after a regulator shutdown, step down before the
+    /// overheat shutdown, auto-optimizer.
+    fn osm_cycle(&self, env: &mut impl Env, last: &mut Last, chip_temp: f32) {
+        let Some((vout, iout)) = last.regulator.take() else {
+            return;
+        };
+        let r = Readings {
+            vout,
+            iout,
+            chip_temp,
+            vr_temp: load(&self.out.vr_temp),
+        };
+        let Some(h) = env.osm() else {
+            return;
+        };
+        last.osm.cycle(h, &r);
+        let mut s = self
+            .optimizer_status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if *s != last.osm.status() {
+            *s = last.osm.status().to_owned();
         }
     }
 
@@ -280,6 +322,7 @@ impl PowerTask {
             env.set_voltage(0.0);
         }
         last.fault = error;
+        last.regulator = Some((vout, iout));
         store(&self.out.voltage, (vin as f64 * 1000.0) as f32);
         store(&self.out.current, (iin as f64 * 1000.0) as f32);
         store(&self.out.power, pin);
@@ -389,6 +432,7 @@ impl PowerTask {
         store(&self.out.chip_temp_max, chip_temp_max);
         let vr_temp = load(&self.out.vr_temp);
         env.influx_temperature(chip_temp_max, vr_temp);
+        self.osm_cycle(env, &mut last, chip_temp_max);
 
         // the chain is off while paused or shut down: let the fans idle
         let idle = !powered || env.is_shutdown();

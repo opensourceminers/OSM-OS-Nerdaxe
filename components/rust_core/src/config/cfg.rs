@@ -140,6 +140,14 @@ pub fn fan_pid_use_max() -> bool {
 pub fn invert_screen() -> bool {
     flag(b"invertscreen", 0)
 }
+/// OSM: the large hashrate page as the display's main screen.
+pub fn large_hashrate() -> bool {
+    flag(b"largehashrate", 0)
+}
+/// OSM: the auto-optimizer (`power/osm_guard.rs`), off by default.
+pub fn auto_optimize() -> bool {
+    flag(b"autoopt", 0)
+}
 /// The auto screen off time (s) and its limits.
 pub const SCREEN_OFF_DEFAULT_S: u32 = 30;
 pub const SCREEN_OFF_MIN_S: u32 = 5;

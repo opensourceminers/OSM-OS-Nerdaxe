@@ -16,6 +16,8 @@ use crate::util::ajson::Json;
 #[derive(Clone, Debug, Default)]
 pub struct V2System {
     pub device_model: Option<CString>,
+    /// OSM: the product's name
+    pub display_name: Option<CString>,
     pub asic_model: Option<CString>,
     pub version: Option<CString>,
     pub uptime_seconds: i64,
@@ -43,6 +45,7 @@ pub struct V2System {
 pub fn v2_system(s: &V2System) -> Json {
     let mut d = Obj::new();
     d.cstr("deviceModel", s.device_model.as_deref())
+        .cstr("displayName", s.display_name.as_deref())
         .cstr("asicModel", s.asic_model.as_deref())
         .cstr("version", s.version.as_deref())
         .int("uptimeSeconds", s.uptime_seconds)
@@ -132,6 +135,7 @@ pub(crate) fn system(req: &mut Request) -> EspErr {
     let wifi_status = crate::system::wifi_status();
     let v = V2System {
         device_model: Some(b.device_model.into()),
+        display_name: Some(b.display_name.into()),
         asic_model: Some(b.asic_model.into()),
         version: Some(version),
         uptime_seconds: (crate::util::cutil::now_us() - crate::system::start_us()) / 1_000_000,

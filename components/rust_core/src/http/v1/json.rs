@@ -101,6 +101,12 @@ pub struct SystemInfo {
     pub auto_screen_off: bool,
     /// seconds
     pub auto_screen_off_timeout: u32,
+    /// OSM: the large hashrate page is the display's main screen
+    pub large_hashrate: bool,
+    /// OSM: the auto-optimizer
+    pub auto_optimize: bool,
+    pub auto_optimize_supported: bool,
+    pub auto_optimize_status: String,
     pub invert_fan_polarity: bool,
     pub stratum_keep: bool,
     pub vr_frequency: u32,
@@ -247,6 +253,13 @@ pub fn system_info(s: &SystemInfo) -> Json {
         .int("invertscreen", s.invert_screen as i64)
         .int("autoscreenoff", s.auto_screen_off as i64)
         .int("autoscreenofftimeout", s.auto_screen_off_timeout as i64)
+        .int("largeHashrate", s.large_hashrate as i64)
+        .bool("autoOptimize", s.auto_optimize)
+        .bool("autoOptimizeSupported", s.auto_optimize_supported)
+        .set(
+            "autoOptimizeStatus",
+            Json::Str(s.auto_optimize_status.as_bytes().into()),
+        )
         .int("invertfanpolarity", s.invert_fan_polarity as i64)
         .int("autofanspeed", s.fans[0].mode as i64)
         .int("stratum_keep", s.stratum_keep as i64)

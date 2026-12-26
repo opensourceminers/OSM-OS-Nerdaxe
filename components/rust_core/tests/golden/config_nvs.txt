@@ -1,7 +1,7 @@
 # Golden outputs (the former C/C++ code), see tests/golden/mod.rs
 === legacy_keys_match_the_former_lists
 count 3
-sha256 4487c7fe5822de93cd96054b0c339cef1e62755ed208dd80dbc09a15a236ee17
+sha256 6d2a57e9b6a1d536bc470387c46a93f74739c7fccd503a55e4ac48b61c63e718
 --- sample 0
 | 0
 | wifissid
@@ -37,6 +37,7 @@ sha256 4487c7fe5822de93cd96054b0c339cef1e62755ed208dd80dbc09a15a236ee17
 | asicvoltage
 | asicjobinterval
 | flipscreen
+| largehashrate
 | invertscreen
 | pwmfanpol
 | autofanspeed

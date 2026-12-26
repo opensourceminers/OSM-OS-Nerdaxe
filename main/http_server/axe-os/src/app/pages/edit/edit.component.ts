@@ -51,6 +51,8 @@ export class EditComponent implements OnInit {
     { kb: 2000, size: '2 MB', time: '~6 s' },
     { kb: 4000, key: 'SETTINGS.GBT_BLOCK_FULL', time: '5-11 s' },
   ];
+  public autoOptimizeSupported = false;
+  public autoOptimizeStatus = '';
   public voltageOptions: { name: string; value: number }[] = [];
 
   public firmwareUpdateProgress: number | null = null;
@@ -193,6 +195,9 @@ export class EditComponent implements OnInit {
         this.ecoFrequency = info.ecoFrequency ?? undefined;
         this.ecoCoreVoltage = info.ecoCoreVoltage ?? undefined;
 
+        this.autoOptimizeSupported = !!info.autoOptimizeSupported;
+        this.autoOptimizeStatus = info.autoOptimizeStatus ?? '';
+
         this.asicFrequencyValues = info.frequencyOptions ?? [];
         this.asicVoltageValues = info.voltageOptions ?? [];
 
@@ -226,6 +231,7 @@ export class EditComponent implements OnInit {
           canMaster: [info.can.enabled == true],
           flipScreen: [info.flipScreen == 1],
           invertScreen: [info.invertScreen == 1],
+          largeHashrate: [info.largeHashrate == 1], // OSM
           autoScreenOff: [info.autoScreenOff == 1],
           autoScreenOffTimeout: [info.autoScreenOffTimeout ?? 30, [
             Validators.required,
@@ -281,6 +287,7 @@ export class EditComponent implements OnInit {
 
           coreVoltage: [info.coreVoltage, [Validators.min(info.absMinCoreVoltage || 1005), Validators.max(info.absMaxCoreVoltage || 1400), Validators.required]],
           frequency: [info.frequency, [Validators.required]],
+          autoOptimize: [!!info.autoOptimize],
           jobInterval: [info.jobInterval, [Validators.required]],
           stratumDifficulty: [info.stratumDifficulty, [Validators.required, Validators.min(1)]],
 
@@ -357,6 +364,10 @@ export class EditComponent implements OnInit {
           .pipe(startWith(this.form.controls['fan1Mode'].value))
           .subscribe(() => this.updateFan1FieldStates());
 
+        this.form.controls['autoOptimize'].valueChanges
+          .pipe(startWith(this.form.controls['autoOptimize'].value))
+          .subscribe(() => this.updateAutoOptimizeFieldStates());
+
         this.updatePIDFieldStates();
         this.updateFan1FieldStates();
         this.savedProfile = this.profileKey(this.formProfile());
@@ -375,6 +386,15 @@ export class EditComponent implements OnInit {
         }
 
       });
+  }
+
+  // OSM: while the auto-optimizer is on, the firmware picks frequency and voltage
+  private updateAutoOptimizeFieldStates(): void {
+    const on = this.autoOptimizeSupported && !!this.form.controls['autoOptimize'].value;
+    for (const ctrl of ['frequency', 'coreVoltage']) {
+      if (on) this.form.controls[ctrl]?.disable({ emitEvent: false });
+      else this.form.controls[ctrl]?.enable({ emitEvent: false });
+    }
   }
 
   private updatePIDFieldStates(): void {
@@ -614,11 +634,21 @@ export class EditComponent implements OnInit {
       // Display
       flipScreen: !!f.flipScreen,
       invertScreen: !!f.invertScreen,
+      largeHashrate: !!f.largeHashrate,
       autoScreenOff: !!f.autoScreenOff,
       autoScreenOffTimeout: Number(f.autoScreenOffTimeout),
       // CAN
       canMaster: !!f.canMaster,
     };
+
+    // OSM auto-optimizer: frequency and voltage stay with the firmware while it is on
+    if (this.autoOptimizeSupported) {
+      payload.autoOptimize = !!f.autoOptimize;
+      if (payload.autoOptimize) {
+        delete payload.frequency;
+        delete payload.coreVoltage;
+      }
+    }
 
     // WiFi password — allow empty, strip masked
     const wifiPass = f.wifiPass == null ? '' : f.wifiPass;

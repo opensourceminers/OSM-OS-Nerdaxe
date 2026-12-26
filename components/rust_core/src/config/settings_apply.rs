@@ -71,6 +71,8 @@ pub fn apply(w: &Write, applied: &mut Applied, pid_use_max: bool, s: &mut impl S
         AsicJobInterval => s.set_u16(b"asicjobinterval", u16v),
         StratumDifficulty => s.set_u64(b"stratumdiff", w.num as u64),
         FlipScreen => s.set_u16(b"flipscreen", b),
+        LargeHashrate => s.set_u16(b"largehashrate", b),
+        AutoOptimize => s.set_u16(b"autoopt", b),
         OverheatTemp => s.set_u16(b"overheat_temp", u16v),
         InvertScreen => s.set_u16(b"invertscreen", b),
         FanPolarity => s.set_u16(b"pwmfanpol", b),

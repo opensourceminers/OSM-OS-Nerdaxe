@@ -33,7 +33,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
     { value: 'gaia-dark', name: 'Gaia-Dark' },
   ];
 
-  currentTheme = 'cosmic';  // Default theme if none is found in localStorage
+  currentTheme = 'dark';  // Default theme if none is found in localStorage
   logoPath: string = '';    // Resolved logo path for the template
   logoFailed: boolean = false;
   deviceModel: string = 'default'; // Fallback device model
@@ -117,11 +117,22 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
       // Prefer backend default theme if no valid saved theme is present
       const backendTheme = info?.defaultTheme ?? '';
+      // Nexus S1-1/S1-2 (OSM-S1 up to v1.1.3.6-osm): the browser may still hold the theme of the vendor UI ("cosmic") under the same
+      // address; apply the OSM default (dark) once, a later choice of the user is kept.
+      if (savedTheme && (String(info?.deviceModel).startsWith('Nexus S1') || String(info?.deviceModel) === 'OSM-S1') && this.isThemeValid(backendTheme)) {
+        let applied = false;
+        try { applied = localStorage.getItem('osmThemeDefaultApplied') === '1'; } catch { applied = true; }
+        if (!applied) {
+          try { localStorage.setItem('osmThemeDefaultApplied', '1'); } catch { /* ignore */ }
+          this.applyTheme(backendTheme);
+          this.saveThemeToLocalStorage(backendTheme);
+        }
+      }
       if ((!savedTheme || !this.isThemeValid(savedTheme)) && this.isThemeValid(backendTheme)) {
         this.applyTheme(backendTheme);
       } else if (!savedTheme) {
         // 3) Final fallback
-        this.applyTheme('cosmic');
+        this.applyTheme('dark');
       }
 
       // Finalize bootstrap: now we can safely set logo and persist theme (once)
@@ -133,7 +144,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
     }, _err => {
       // Backend not responding, use fallback theme and try legacy logo scheme
       if (!savedTheme) {
-        this.applyTheme('cosmic');
+        this.applyTheme('dark');
       }
       this.bootstrapping = false;
       this.updateLogo();
@@ -235,8 +246,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
     this.logoFailed = false;
     // Choose logo variant based on theme ("default" is the light theme in Nebular).
     const logoVariant = this.currentTheme === 'default' ? 'light' : 'dark';
-    // Board-specific device logo (NerdAxeGaia, NerdQAxe+, …) from the device model.
-    this.logoPath = `/assets/${this.deviceModel}_${logoVariant}.png`;
+    this.logoPath = `/assets/osm_${logoVariant}.svg`;
   }
 
   // --- Helpers for theme resolution ---

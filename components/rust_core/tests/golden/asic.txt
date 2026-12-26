@@ -1,7 +1,7 @@
 # Golden outputs (the former C/C++ code), see tests/golden/mod.rs
 === chip_info_and_raw_jobs_match_reference
 count 20
-sha256 6aa226db8f727d00ffcf586e11a789a41b056a785a71757e995406a5d72b61ff
+sha256 58c0e46e7be24beae69a53b665850600a650427d89285d9499d3c12f421a452f
 --- sample 0
 | chip 0: ("BM1366", 894, 36382) clears 0 frames 50
 --- sample 1

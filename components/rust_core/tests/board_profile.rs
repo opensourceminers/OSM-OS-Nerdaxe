@@ -18,6 +18,7 @@ fn s(p: &CStr) -> String {
 fn fields(p: &Profile) -> Vec<(&'static str, String)> {
     vec![
         ("device_model", s(p.device_model)),
+        ("display_name", s(p.display_name)),
         ("mining_agent", s(p.mining_agent)),
         ("version", p.version.to_string()),
         ("asic_model", s(p.asic_model)),
@@ -63,13 +64,19 @@ fn fields(p: &Profile) -> Vec<(&'static str, String)> {
         ("vr_frequency", p.vr_frequency.to_string()),
         ("has_hash_counter", p.has_hash_counter.to_string()),
         ("tps53667", p.tps53667.to_string()),
+        ("current_guard_a", p.current_guard_a.to_bits().to_string()),
+        (
+            "temp_guard_margin_c",
+            p.temp_guard_margin_c.to_bits().to_string(),
+        ),
+        ("tune_steps", format!("{:?}", p.tune_steps)),
     ]
 }
 
 #[test]
 fn profiles_match_the_former_constructors() {
     let mut rec = Rec::new("board_profile", "profiles_match_the_former_constructors");
-    for b in 0..12 {
+    for b in 0..15 {
         let id = BoardId::from_int(b).unwrap();
         for (tps67, six) in [(false, false), (true, false), (false, true), (true, true)] {
             let p = profile(
@@ -90,12 +97,60 @@ fn profiles_match_the_former_constructors() {
 }
 
 /// The board numbers of the C API (`board_profile()`): 11 is the Q1373,
-/// outside 0..12 none.
+/// 12 to 14 the OSM boards, outside none.
 #[test]
 fn board_numbers() {
     let p = profile(BoardId::from_int(11).unwrap(), &Detect::default());
     assert_eq!(s(p.device_model), "Q1373");
-    for b in [-1, 12, 1000] {
+    for b in [-1, 15, 1000] {
         assert!(BoardId::from_int(b).is_none());
+    }
+}
+
+/// OSM: what the flasher, the update page and the safety of the Nexus
+/// depend on.
+#[test]
+fn osm_boards() {
+    let p = |b| profile(BoardId::from_int(b).unwrap(), &Detect::default());
+    let (gaia, pro, s2, s1) = (p(2), p(12), p(13), p(14));
+    assert_eq!(s(pro.device_model), "NerdAxeGaiaPro");
+    assert_eq!(s(pro.asic_model), "BM1373");
+    assert_eq!((pro.default_frequency, pro.default_voltage_mv), (440, 1020));
+    assert_eq!(
+        (gaia.default_frequency, gaia.default_voltage_mv),
+        (360, 940)
+    );
+    assert_eq!(gaia.guard_voltage_mv(340), 940);
+    assert_eq!(pro.guard_voltage_mv(440), 1020);
+    assert_eq!(p(3).guard_voltage_mv(440), 0);
+    assert_eq!(
+        (s(s2.device_model), s2.asic_count),
+        ("Nexus S1-2".into(), 2)
+    );
+    assert_eq!(
+        (s(s1.device_model), s1.asic_count),
+        ("Nexus S1-1".into(), 1)
+    );
+    for n in [&s1, &s2] {
+        // per chip, also for two chips in series
+        assert_eq!((n.abs_min_voltage_mv, n.abs_max_voltage_mv), (900, 1300));
+        assert!(n.voltages.iter().all(|v| (900..=1300).contains(v)));
+        assert!(n.init_voltage_mv <= n.abs_max_voltage_mv);
+        assert!(n.tune_steps.is_empty());
+    }
+    // every board: the factory settings can be picked in the web UI, dark
+    for b in 0..15 {
+        let p = p(b);
+        assert!(
+            p.frequencies.contains(&(p.default_frequency as u32)),
+            "{:?}",
+            p.device_model
+        );
+        assert!(p.voltages.contains(&(p.default_voltage_mv as u32)));
+        assert_eq!(s(p.default_theme), "dark");
+        for t in p.tune_steps {
+            assert!(p.frequencies.contains(&(t.mhz as u32)));
+            assert!(p.voltages.contains(&(t.mv as u32)));
+        }
     }
 }

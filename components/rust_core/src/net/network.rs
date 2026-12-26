@@ -626,10 +626,12 @@ unsafe extern "C" fn wifi_event(_: *mut c_void, base: *const c_char, id: i32, da
     }
 }
 
-/// The access point's SSID ("Nerdaxe_" and the last two AP MAC bytes).
+/// The access point's SSID ("Nerdaxe_", on OSM's Nexus boards
+/// "Open-Nexus-S1_" or "Open-Nexus-S2_", and the last two AP MAC bytes).
 pub fn ap_ssid() -> String {
     let (_, mac) = sys::mac(IF_AP);
-    format!("Nerdaxe_{:02X}{:02X}", mac[4], mac[5])
+    let name = crate::board::nexus::hotspot_name().unwrap_or("Nerdaxe");
+    format!("{name}_{:02X}{:02X}", mac[4], mac[5])
 }
 
 fn init_softap() -> Option<NetifRef> {

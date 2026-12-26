@@ -2,6 +2,7 @@
 //! (`power_management_task.cpp`), on a recording fake board.
 
 use super::*;
+use crate::power::osm_guard::{BoardState, TripLog};
 
 #[derive(Default)]
 struct Fake {
@@ -23,6 +24,7 @@ struct Fake {
     resume_ok: bool,
     mining_state: Option<MiningState>,
     ramping: bool,
+    osm: bool,
 }
 
 impl Fake {
@@ -153,6 +155,83 @@ impl Env for Fake {
     fn clear_hardware_errors(&mut self) {
         self.rec("errors cleared");
     }
+    fn osm(&mut self) -> Option<&mut impl Hooks> {
+        self.osm.then_some(self)
+    }
+}
+
+/// a Gaia-like board for the guards
+impl Hooks for Fake {
+    fn board(&mut self) -> BoardState {
+        BoardState {
+            current_guard_a: 31.0,
+            mhz: self.mhz,
+            mv: self.mv,
+            frequencies: &[500, 600],
+            running: self.initialized && !self.shutdown,
+            ..Default::default()
+        }
+    }
+    fn now_us(&mut self) -> u64 {
+        self.now
+    }
+    fn hashrate(&mut self) -> f32 {
+        0.0
+    }
+    fn guard_voltage_mv(&mut self, _: u16) -> u16 {
+        0
+    }
+    fn save_setting(&mut self, mhz: u16, mv: u16) {
+        self.rec(format!("save {mhz} {mv}"));
+    }
+    fn optimizer_on(&mut self) -> bool {
+        false
+    }
+    fn tripped_mhz(&mut self) -> u16 {
+        0
+    }
+    fn set_tripped_mhz(&mut self, _: u16) {}
+    fn trip_log(&mut self) -> TripLog {
+        TripLog::default()
+    }
+    fn set_trip_log(&mut self, _: TripLog) {}
+    fn set_current_fault(&mut self, status: u32) {
+        self.rec(format!("current fault {status}"));
+    }
+    fn restart(&mut self, saved: bool) {
+        self.rec(format!("restart {saved}"));
+    }
+}
+
+/// OSM: a core voltage that collapsed while mining restarts the device, one
+/// that was switched off (mining pause) does not.
+#[test]
+fn a_latched_regulator_restarts_a_pause_does_not() {
+    let restarted = |f: &mut Fake| f.take().iter().any(|l| l == "restart false");
+    let t = PowerTask::new(false);
+    let mut f = running();
+    f.osm = true;
+    t.cycle(&mut f);
+    assert!(!restarted(&mut f));
+    f.power[4] = 0.0;
+    t.cycle(&mut f);
+    assert!(!restarted(&mut f));
+    t.cycle(&mut f);
+    assert!(restarted(&mut f));
+
+    let t = PowerTask::new(false);
+    let mut f = running();
+    f.osm = true;
+    f.parked = true;
+    f.request = Some(Request::Pause);
+    for _ in 0..3 {
+        t.cycle(&mut f);
+    }
+    f.power[4] = 0.0;
+    for _ in 0..10 {
+        t.cycle(&mut f);
+    }
+    assert!(!restarted(&mut f));
 }
 
 fn running() -> Fake {

@@ -1,6 +1,20 @@
 import { NbJSThemeOptions, DARK_THEME as baseTheme } from '@nebular/theme';
 
-const baseThemeVariables = baseTheme.variables;
+// OSM: neutrale Grautöne + Orange als Basisfarbe für die Charts
+const baseThemeVariables = {
+  ...baseTheme.variables,
+  primary: '#ff6500',
+  bg: '#181818',
+  bg2: '#141414',
+  bg3: '#0e0e0e',
+  bg4: '#000000',
+  border: '#181818',
+  border2: '#262626',
+  border3: '#333333',
+  border4: '#333333',
+  border5: '#525252',
+  separator: '#262626',
+};
 
 export const DARK_THEME = {
   name: 'dark',

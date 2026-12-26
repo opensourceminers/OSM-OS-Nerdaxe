@@ -168,6 +168,10 @@
     "FREQUENCY": "Częstotliwość",
     "VOLTAGE": "Napięcie",
     "CORE_VOLTAGE": "Napięcie rdzenia",
+    "AUTO_OPTIMIZE": "Autooptymalizacja",
+    "AUTO_OPTIMIZE_ENABLE": "Automatycznie dostosuj częstotliwość i napięcie",
+    "AUTO_OPTIMIZE_HINT": "Próbuje wyższego stopnia, gdy prąd i temperatura mają zapas, zostawia go tylko przy wyższym hashrate i obniża, gdy koparka jest za gorąca lub osiąga limit prądu regulatora. Gdy jest włączona, częstotliwość i napięcie wybiera firmware.",
+    "AUTO_OPTIMIZE_STATUS": "Status",
     "FAN_SPEED": "Prędkość wentylatora",
     "AUTO_FAN": "Automatyczne sterowanie wentylatorem",
     "TEMPERATURE_TARGET": "Docelowa temperatura",
@@ -444,6 +448,8 @@
     "STEP_ERROR": "Błąd",
     "STEP_UNKNOWN": "Nieznany",
     "RELEASE_AND_UPDATE": "Wydanie i aktualizacja",
+    "RELEASE_AND_UPDATE_OSM": "Release & Update OSM",
+    "RELEASE_AND_UPDATE_OFFICIAL": "Release & Update NerdOS (oficjalny)",
     "EXPECTED_FILE": "Oczekiwany plik",
     "SELECT_RELEASE": "Wybierz wydanie",
     "FILENAME": "Nazwa pliku",
@@ -501,6 +507,7 @@
     "FLIP_SCREEN": "Odwróć ekran",
     "AUTO_SCREEN_OFF": "Automatyczne wyłączenie ekranu",
     "AUTO_SCREEN_OFF_TIMEOUT": "Wyłącz ekran po (sekundach)",
+    "LARGE_HASHRATE": "Duży hashrate jako ekran główny",
     "STRATUM_KEEPALIVE": "Włącz TCP Keepalive Stratum",
     "CUSTOM_MEMPOOL": "Własny endpoint Mempool",
     "HEADER_INFO": "Pokaż nazwę, IP i pool w nagłówku",
@@ -566,7 +573,7 @@
     "TITLE": "POMOC"
   },
   "FOOTER": {
-    "POWERED_BY": "Zasilane przez <a href=\"https://github.com/akveo/ngx-admin\" target=\"_blank\">ngx-admin</a> i <a href=\"https://akveo.github.io/nebular\" target=\"_blank\">Nebular</a>."
+    "POWERED_BY": "Powered by <a href=\"https://opensourceminers.de\" target=\"_blank\">Opensourceminers.de</a>"
   },
   "UNITS": {
     "HASHRATE": "GH/s",

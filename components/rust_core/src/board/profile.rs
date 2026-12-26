@@ -38,10 +38,24 @@ const fn pid(target_temp: u16) -> Pid {
     }
 }
 
+/// OSM: a measured frequency/voltage step of the auto-optimizer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TuneStep {
+    pub mhz: u16,
+    pub mv: u16,
+}
+
+const fn step(mhz: u16, mv: u16) -> TuneStep {
+    TuneStep { mhz, mv }
+}
+
 /// The constants of a board.
 #[derive(Clone, Copy, Debug)]
 pub struct Profile {
+    /// the web flasher, the update page and the image names go by it
     pub device_model: &'static CStr,
+    /// OSM: the name on the device's display
+    pub display_name: &'static CStr,
     pub mining_agent: &'static CStr,
     pub version: c_int,
     pub asic_model: &'static CStr,
@@ -85,6 +99,30 @@ pub struct Profile {
     pub has_hash_counter: bool,
     /// a TPS53667 instead of the TPS53647 (Q1373, NerdOCTAXE-γ, NerdEKO)
     pub tps53667: bool,
+    /// OSM: for regulators that latch off at their over-current limit
+    /// without reporting a fault: the current the auto-optimizer keeps its
+    /// distance to; > 0 also turns on the restart after such a shutdown
+    /// (`power/osm_guard.rs`). 0: off
+    pub current_guard_a: f32,
+    /// OSM: the temperature guard steps the frequency down when the chip
+    /// gets this close to the overheat shutdown. 0: off
+    pub temp_guard_margin_c: f32,
+    /// OSM: the auto-optimizer's steps, lowest first; empty: not supported
+    pub tune_steps: &'static [TuneStep],
+}
+
+impl Profile {
+    /// OSM: the core voltage of a frequency stepped down to by a guard (0:
+    /// keep the voltage). On three Copper Pro (2026-12-03) 400/980,
+    /// 420/1000, 440/1020, 450/1030 and 460/1040 ran stable, about
+    /// frequency + 580 mV; not below the Gaia's stock 940 mV.
+    pub fn guard_voltage_mv(&self, mhz: c_int) -> c_int {
+        if self.current_guard_a > 0.0 {
+            (mhz + 580).max(940)
+        } else {
+            0
+        }
+    }
 }
 
 /// The boards (`BOARD_*` in `board_profile.h`).
@@ -102,6 +140,10 @@ pub enum BoardId {
     NerdOctaxeGamma,
     Q1370,
     Q1373,
+    // OSM boards
+    NerdAxeGaiaPro,
+    NexusS1,
+    NexusS1_1,
 }
 
 impl BoardId {
@@ -120,6 +162,9 @@ impl BoardId {
             9 => NerdOctaxeGamma,
             10 => Q1370,
             11 => Q1373,
+            12 => NerdAxeGaiaPro,
+            13 => NexusS1,
+            14 => NexusS1_1,
             _ => return None,
         })
     }
@@ -161,9 +206,32 @@ static V_Q1373: [u32; 11] = [
 ];
 static F_AXE: [u32; 9] = [400, 425, 450, 475, 485, 500, 525, 550, 575];
 static V_AXE: [u32; 5] = [1100, 1150, 1200, 1250, 1300];
-static F_GAMMA: [u32; 5] = [500, 515, 525, 550, 575];
+static F_GAMMA: [u32; 6] = [500, 515, 525, 550, 575, 650];
 static F_GAIA: [u32; 9] = [300, 320, 340, 350, 360, 380, 400, 420, 440];
 static V_GAIA: [u32; 8] = [900, 920, 940, 960, 980, 1000, 1020, 1040];
+static F_GAIA_PRO: [u32; 11] = [300, 320, 340, 350, 360, 380, 400, 420, 440, 450, 460];
+static V_GAIA_PRO: [u32; 9] = [900, 920, 940, 960, 980, 1000, 1020, 1030, 1040];
+static F_NEXUS: [u32; 12] = [400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 875, 900];
+static V_NEXUS: [u32; 17] = [
+    900, 925, 950, 975, 1000, 1025, 1050, 1075, 1100, 1125, 1150, 1175, 1200, 1225, 1250, 1275,
+    1300,
+];
+/// measured on four Gaias with the stock cooler (2026-12-03): 380/940 is the
+/// most that runs below the current limit; 400/960 only on cold days
+static STEPS_GAIA: [TuneStep; 4] = [
+    step(350, 940),
+    step(360, 940),
+    step(380, 940),
+    step(400, 960),
+];
+/// measured on seven Copper Pro (2026-12-03): 440/1020 ran on 6 of 7,
+/// 450/1020 on 5 of 7, 460/1040 on 1 of 7
+static STEPS_GAIA_PRO: [TuneStep; 4] = [
+    step(420, 1000),
+    step(440, 1020),
+    step(450, 1020),
+    step(460, 1040),
+];
 
 // the NerdQX limits, computed as the NerdQX constructor does (decode_m_*,
 // spelled as there)
@@ -194,6 +262,7 @@ fn nerdqaxeplus() -> Profile {
     let (f, v): (&'static [u32], &'static [u32]) = (&F_NQP, &V_NQP);
     Profile {
         device_model: s(c"NerdQAxe+"),
+        display_name: s(c"NerdQaxe +"),
         mining_agent: s(c"NerdQAxe+"),
         version: 501,
         asic_model: s(c"BM1368"),
@@ -217,7 +286,7 @@ fn nerdqaxeplus() -> Profile {
         flip_screen: false,
         num_temp_sensors: 0,
         vr_max_temp: 0.0,
-        pid: [pid(55), PID_DEFAULT],
+        pid: [pid(60), PID_DEFAULT],
         fan_mode0: -1,
         num_fans: 2,
         fan_labels: [s(c"M2"), s(c"M1")],
@@ -231,10 +300,13 @@ fn nerdqaxeplus() -> Profile {
         min_difficulty: 256,
         min_difficulty_dual_pool: 128,
         swarm_color: s(c"#e700d8"),
-        default_theme: s(c"cosmic"),
+        default_theme: s(c"dark"),
         vr_frequency: Chip::Bm1368.default_vr_frequency(),
         has_hash_counter: true,
         tps53667: false,
+        current_guard_a: 0.0,
+        temp_guard_margin_c: 0.0,
+        tune_steps: &[],
     }
 }
 
@@ -243,6 +315,7 @@ fn nerdqaxeplus2() -> Profile {
     let (f, v): (&'static [u32], &'static [u32]) = (&F_BM1370, &V_BM1370);
     Profile {
         device_model: s(c"NerdQAxe++"),
+        display_name: s(c"NerdQaxe ++"),
         mining_agent: s(c"NerdQAxe++"),
         asic_model: s(c"BM1370"),
         asic_count: 4,
@@ -257,7 +330,7 @@ fn nerdqaxeplus2() -> Profile {
         abs_max_frequency: 800,
         abs_max_voltage_mv: 1400,
         init_voltage_mv: 1200,
-        pid: [pid(55), PID_DEFAULT],
+        pid: [pid(60), PID_DEFAULT],
         max_pin: 100.0,
         min_pin: 52.0,
         max_vin: 13.0,
@@ -276,6 +349,7 @@ fn nerdaxe() -> Profile {
     let (f, v): (&'static [u32], &'static [u32]) = (&F_AXE, &V_AXE);
     Profile {
         device_model: s(c"NerdAxe"),
+        display_name: s(c"Nerdaxe"),
         mining_agent: s(c"NerdAxe"),
         version: 204,
         asic_model: s(c"BM1366"),
@@ -301,7 +375,7 @@ fn nerdaxe() -> Profile {
         vr_max_temp: 0.0,
         pid: [
             Pid {
-                target_temp: 55,
+                target_temp: 60,
                 p: 400,
                 i: 10,
                 d: 1000,
@@ -321,10 +395,13 @@ fn nerdaxe() -> Profile {
         min_difficulty: 64,
         min_difficulty_dual_pool: 32,
         swarm_color: s(c"#e7cf00"),
-        default_theme: s(c"cosmic"),
+        default_theme: s(c"dark"),
         vr_frequency: Chip::Bm1366.default_vr_frequency(),
         has_hash_counter: true,
         tps53667: false,
+        current_guard_a: 0.0,
+        temp_guard_margin_c: 0.0,
+        tune_steps: &[],
     }
 }
 
@@ -337,13 +414,14 @@ pub fn profile(board: BoardId, d: &Detect) -> Profile {
             let (f, v): (&'static [u32], &'static [u32]) = (&F_GAMMA, &V_BM1370);
             Profile {
                 device_model: s(c"NerdAxeGamma"),
+                display_name: s(c"Nerdaxe Gamma"),
                 mining_agent: s(c"NerdAxe"),
                 asic_model: s(c"BM1370"),
                 version: 200,
                 frequencies: f,
                 voltages: v,
-                default_frequency: 515,
-                default_voltage_mv: 1150,
+                default_frequency: 650,   // osm: nerdaxegamma
+                default_voltage_mv: 1150, // osm: nerdaxegamma
                 init_voltage_mv: 1150,
                 vr_max_temp: 105.0,
                 pid: [pid(60), PID_DEFAULT],
@@ -360,13 +438,14 @@ pub fn profile(board: BoardId, d: &Detect) -> Profile {
             let (f, v): (&'static [u32], &'static [u32]) = (&F_GAIA, &V_GAIA);
             Profile {
                 device_model: s(c"NerdAxeGaia"),
+                display_name: s(c"Nerdaxe Gaia"),
                 mining_agent: s(c"NerdAxe"),
                 asic_model: s(c"BM1373"),
                 version: 200,
                 frequencies: f,
                 voltages: v,
-                default_frequency: 350,
-                default_voltage_mv: 940,
+                default_frequency: 360,  // osm: nerdaxegaia
+                default_voltage_mv: 940, // osm: nerdaxegaia
                 abs_min_voltage_mv: 800,
                 abs_max_voltage_mv: 1300,
                 init_voltage_mv: 1000,
@@ -380,14 +459,56 @@ pub fn profile(board: BoardId, d: &Detect) -> Profile {
                 max_difficulty: 2048,
                 min_difficulty: 512,
                 min_difficulty_dual_pool: 256,
-                default_theme: s(c"gaia"),
+                default_theme: s(c"dark"),
                 vr_frequency: Chip::Bm1373.default_vr_frequency(),
+                // the TPS546 latches off at 33 A (`init_axe()`) without a
+                // fault report
+                current_guard_a: 31.0,
+                // with the stock cooler the chip runs at 63-67 C at 380/940
+                temp_guard_margin_c: 2.0,
+                tune_steps: &STEPS_GAIA,
                 ..nerdaxe()
             }
         }
+        // OSM: no hardware of its own, a (single-phase) Gaia with a larger
+        // cooler and higher factory settings, so the regulator settings stay
+        // those of the Gaia (400 kHz, 28/33 A for the one TPS546D24A). The
+        // limit is the regulator, not the cooling.
+        NerdAxeGaiaPro => {
+            let (f, v): (&'static [u32], &'static [u32]) = (&F_GAIA_PRO, &V_GAIA_PRO);
+            Profile {
+                device_model: s(c"NerdAxeGaiaPro"),
+                display_name: s(c"Gaia Copper Pro"),
+                frequencies: f,
+                voltages: v,
+                default_frequency: 440,   // osm: nerdaxegaiapro
+                default_voltage_mv: 1020, // osm: nerdaxegaiapro
+                tune_steps: &STEPS_GAIA_PRO,
+                ..profile(NerdAxeGaia, d)
+            }
+        }
+        NexusS1 => nexus_s1(),
+        // OSM: the same board with one BM1373: the TPS546 output is the chip
+        // voltage itself (vendor IOUT limits 80/90 A)
+        NexusS1_1 => Profile {
+            device_model: s(c"Nexus S1-1"),
+            display_name: s(c"Open Nexus S1"),
+            mining_agent: s(c"Nexus-S1-1"),
+            asic_count: 1,
+            imax: 80,
+            ifault: 90.0,
+            default_frequency: 875,   // osm: nexuss1_1
+            default_voltage_mv: 1225, // osm: nexuss1_1
+            init_voltage_mv: 1225,
+            max_pin: 120.0,
+            min_pin: 30.0,
+            max_current_a: 11.0,
+            ..nexus_s1()
+        },
         NerdQAxePlus => nerdqaxeplus(),
         NerdOctaxePlus => Profile {
             device_model: s(c"NerdOCTAXE+"),
+            display_name: s(c"NerdOctaxe +"),
             mining_agent: s(c"NerdOCTAXE+"),
             asic_count: 8,
             num_phases: 3,
@@ -412,6 +533,7 @@ pub fn profile(board: BoardId, d: &Detect) -> Profile {
             let imax = 90;
             Profile {
                 device_model: s(c"NerdQX"),
+                display_name: s(c"NerdQX"),
                 mining_agent: s(c"NerdQX"),
                 num_phases: 3,
                 imax,
@@ -425,7 +547,7 @@ pub fn profile(board: BoardId, d: &Detect) -> Profile {
                 eco_voltage_mv: 1085,
                 abs_max_voltage_mv: nqx_abs_max_voltage(imax),
                 init_voltage_mv: 1200,
-                pid: [pid(58), PID_DEFAULT],
+                pid: [pid(60), PID_DEFAULT],
                 flip_screen: true,
                 max_pin: 240.0,
                 min_pin: 50.0,
@@ -434,13 +556,14 @@ pub fn profile(board: BoardId, d: &Detect) -> Profile {
                 min_difficulty: 1024,
                 min_difficulty_dual_pool: 256,
                 swarm_color: s(c"#7300e7"),
-                default_theme: s(c"default"),
+                default_theme: s(c"dark"),
                 vr_frequency: 35000,
                 ..nerdqaxeplus2()
             }
         }
         NerdHaxeGamma => Profile {
             device_model: s(c"NerdHaxe-\xce\xb3"),
+            display_name: s(c"NerdHaxe Gamma"),
             mining_agent: s(c"NerdHaxe-\xce\xb3"),
             asic_count: 6,
             num_phases: 4,
@@ -458,6 +581,7 @@ pub fn profile(board: BoardId, d: &Detect) -> Profile {
         },
         NerdEko => Profile {
             device_model: s(c"NerdEKO"),
+            display_name: s(c"NerdEKO"),
             mining_agent: s(c"NerdEKO"),
             asic_count: 12,
             num_phases: 6,
@@ -478,6 +602,7 @@ pub fn profile(board: BoardId, d: &Detect) -> Profile {
         NerdOctaxeGamma => {
             let base = Profile {
                 device_model: s(c"NerdOCTAXE-\xce\xb3"),
+                display_name: s(c"NerdOctaxe"),
                 mining_agent: s(c"NerdOCTAXE-\xce\xb3"),
                 asic_count: 8,
                 max_difficulty: 4096,
@@ -527,6 +652,7 @@ pub fn profile(board: BoardId, d: &Detect) -> Profile {
             let (f, v): (&'static [u32], &'static [u32]) = (&F_Q1373, &V_Q1373);
             let base = Profile {
                 device_model: s(c"Q1373"),
+                display_name: s(c"Q1373"),
                 mining_agent: s(c"Q1373"),
                 asic_model: s(c"BM1373"),
                 asic_count: 4,
@@ -577,6 +703,7 @@ pub fn profile(board: BoardId, d: &Detect) -> Profile {
 fn q1370() -> Profile {
     Profile {
         device_model: s(c"Q1370"),
+        display_name: s(c"Q1370"),
         mining_agent: s(c"Q1370"),
         asic_model: s(c"BM1370"),
         asic_count: 4,
@@ -589,7 +716,7 @@ fn q1370() -> Profile {
         abs_max_frequency: 1200,
         abs_max_voltage_mv: 1400,
         init_voltage_mv: 1200,
-        pid: [pid(55), PID_DEFAULT],
+        pid: [pid(60), PID_DEFAULT],
         max_pin: 150.0,
         min_pin: 52.0,
         max_current_a: 20.0,
@@ -606,5 +733,54 @@ fn q1370() -> Profile {
                 ..nerdqaxeplus()
             }
         }
+    }
+}
+
+/// OSM: Open Nexus S2, formerly Nexus S1-2: two BM1373 in series on a TPS546
+/// in dual-phase mode (the regulator outputs twice the chip voltage).
+fn nexus_s1() -> Profile {
+    let (f, v): (&'static [u32], &'static [u32]) = (&F_NEXUS, &V_NEXUS);
+    Profile {
+        // the model names of the S1-2 and the S1-1 must differ: the update
+        // page and the flashers pick the image by them, and the S1-2 image
+        // would put twice the chip voltage on a single-chip board
+        device_model: s(c"Nexus S1-2"),
+        display_name: s(c"Open Nexus S2"),
+        mining_agent: s(c"Nexus-S1-2"),
+        // as reported by the vendor firmware
+        version: 1010,
+        asic_model: s(c"BM1373"),
+        asic_count: 2,
+        num_phases: 2,
+        imax: 90,
+        ifault: 100.0,
+        job_interval_ms: 500,
+        frequencies: f,
+        // per chip
+        voltages: v,
+        default_frequency: 800,   // osm: nexuss1
+        default_voltage_mv: 1150, // osm: nexuss1
+        abs_max_frequency: 900,
+        abs_min_voltage_mv: 900,
+        abs_max_voltage_mv: 1300,
+        init_voltage_mv: 1175,
+        vr_max_temp: 105.0,
+        // PID fan control out of the box
+        fan_mode0: 2,
+        num_fans: 2,
+        fan_labels: [s(c"Fan 1"), s(c"Fan 2")],
+        pid: [pid(60), pid(65)],
+        max_pin: 240.0,
+        min_pin: 60.0,
+        max_vin: 13.0,
+        min_vin: 11.0,
+        min_current_a: 0.0,
+        max_current_a: 22.0,
+        max_difficulty: 2048,
+        min_difficulty: 512,
+        min_difficulty_dual_pool: 256,
+        swarm_color: s(c"#e700d8"),
+        vr_frequency: Chip::Bm1373.default_vr_frequency(),
+        ..nerdqaxeplus()
     }
 }

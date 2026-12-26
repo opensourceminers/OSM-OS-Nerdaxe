@@ -2,7 +2,7 @@
 //! the coinbase and merkle branches as for a `mining.notify`, a CPU search
 //! for the nonce, `submitblock`.
 //!
-//! `GBT_RPC=127.0.0.1:38332 GBT_USER=claude GBT_PASS=... GBT_ADDR=bcrt1...
+//! `GBT_RPC=127.0.0.1:38332 GBT_USER=user GBT_PASS=... GBT_ADDR=bcrt1...
 //! cargo run --example gbt_regtest -- <blocks>`
 
 use std::io::{Read, Write};

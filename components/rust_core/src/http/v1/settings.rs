@@ -25,6 +25,8 @@ pub fn settings_v1(doc: &Json, dual_pool: bool) -> Vec<Write> {
     );
     out.bool(S::FlipScreen, 0, boolean(f("flipscreen")));
     out.num(S::OverheatTemp, 0, uint(f("overheat_temp"), 0xffff));
+    out.bool(S::LargeHashrate, 0, boolean(f("largeHashrate")));
+    out.bool(S::AutoOptimize, 0, boolean(f("autoOptimize")));
     out.bool(S::InvertScreen, 0, boolean(f("invertscreen")));
     out.bool(S::FanPolarity, 0, boolean(f("invertfanpolarity")));
     out.num(S::TempControlMode, 0, uint(f("autofanspeed"), 0xffff));

@@ -1,30 +1,34 @@
-# The fonts and images of the display (C arrays) and the web UI; the
-# firmware itself is in components/rust_core.
+# The pages of the display (OSM, C++; the images of upstream's display in
+# displays/images are not used) and the web UI; the firmware itself is in
+# components/rust_core.
 idf_component_register(
 SRCS
-    "./displays/images/ui_font_DigitalNumbers16.c"
-    "./displays/images/ui_font_DigitalNumbers28.c"
-    "./displays/images/ui_font_OpenSansBold13.c"
-    "./displays/images/ui_font_OpenSansBold14.c"
-    "./displays/images/ui_font_OpenSansBold24.c"
-    "./displays/images/ui_font_OpenSansBold45.c"
-    "./displays/images/ui_font_vt323_21.c"
-    "./displays/images/ui_font_vt323_35.c"
-    "./displays/images/ui_img_found_block_png.c"
-    "./displays/images/ui_img_safe_png.c"
-    "./displays/images/ui_img_eth_png.c"
-    "./displays/images/ui_img_can_png.c"
-    "./displays/images/ui_img_wifi_png.c"
-    "./displays/images/themes/themes.c"
+    "./displays/osm/osm_ui.cpp"
+    "./displays/osm/osm_paint.cpp"
+    "./displays/osm/images/osm_logo.c"
+    "./displays/osm/fonts/osm_icon14.c"
+    "./displays/osm/fonts/osm_icon40.c"
+    "./displays/osm/fonts/osm_num40.c"
+    "./displays/osm/fonts/osm_num96.c"
+    "./displays/osm/fonts/osm_text11.c"
+    "./displays/osm/fonts/osm_text13.c"
+    "./displays/osm/fonts/osm_text16.c"
+    "./displays/osm/fonts/osm_text20.c"
+    "./displays/osm/fonts/osm_text28.c"
 
 INCLUDE_DIRS
-    "displays/images"
+    "displays/osm"
 
 REQUIRES
     "lvgl"
     "rust_core"
+    "esp_timer"
 
 )
+
+# painting in software: the project's -Og would make the animations slow
+set_source_files_properties("displays/osm/osm_ui.cpp" "displays/osm/osm_paint.cpp"
+    PROPERTIES COMPILE_OPTIONS "-O2;-fno-math-errno")
 
 
 set(WEB_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/http_server/axe-os")

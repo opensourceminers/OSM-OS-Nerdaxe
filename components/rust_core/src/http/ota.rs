@@ -86,6 +86,9 @@ pub fn receive_upload(
 /// The release downloads of the Rust firmware's repository: switching between
 /// the Rust and the C firmware only goes through the web flasher.
 const GITHUB_REPO: &[u8] = b"https://github.com/shufps/nerd-os-rs/releases/download/";
+/// OSM: this firmware's own releases.
+const GITHUB_REPO_OSM: &[u8] =
+    b"https://github.com/opensourceminers/OSM-OS-Nerdaxe/releases/download/";
 
 /// Percent-decoding (either case); other bytes as they are.
 fn percent_decode(s: &[u8]) -> Vec<u8> {
@@ -110,13 +113,17 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
 }
 
-/// The factory image URL must be under [`GITHUB_REPO`] (prefix compared
+/// The factory image URL must be under [`GITHUB_REPO`] or
+/// [`GITHUB_REPO_OSM`] (prefix compared
 /// without case, as before), without `..` path steps (also
 /// percent-encoded, in any case), `%2e%2e` anywhere, backslashes or control
 /// characters.
 pub fn factory_url_ok(url: &[u8]) -> bool {
-    if url.len() < GITHUB_REPO.len() || !url[..GITHUB_REPO.len()].eq_ignore_ascii_case(GITHUB_REPO)
-    {
+    let under = |repo: &[u8]| {
+        url.get(..repo.len())
+            .is_some_and(|p| p.eq_ignore_ascii_case(repo))
+    };
+    if !under(GITHUB_REPO) && !under(GITHUB_REPO_OSM) {
         return false;
     }
     if url.iter().any(|&c| c < 0x20 || c == 0x7f || c == b'\\') {

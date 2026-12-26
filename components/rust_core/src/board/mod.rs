@@ -16,6 +16,7 @@ pub mod board_api;
 pub mod board_core;
 pub mod boot;
 pub mod boot_firmware;
+pub mod nexus;
 pub mod power;
 pub mod profile;
 
@@ -53,6 +54,9 @@ const EXP_VREG: u8 = 1;
 const EXP_LDO: u8 = 2;
 const EXP_TMUX_A0: u8 = 3;
 const EXP_TMUX_A1: u8 = 4;
+/// Nexus S1: 1 = LDOs on (reset as on the NerdQAxe family, no regulator
+/// enable: the TPS546 is switched by PMBus)
+const NEXUS_LDO_EN: c_int = 21;
 /// the CAN slave DIP switch (Q1370 expander, NerdQAxe CAN extension)
 const EXP_CAN_SLAVE: u8 = 5;
 const Q1373_PHASE_DETECT: u8 = 6;
@@ -159,13 +163,15 @@ fn gpio_set(pin: c_int, level: bool) {
     unsafe { sys::gpio_set_level(pin, level as u32) };
 }
 
-/// The W5500 HAT pins: SCLK, MOSI, MISO, CS (RST and IRQ not connected).
+/// The W5500's pins: SCLK, MOSI, MISO, CS, IRQ (-1: not connected, as on
+/// the HATs); RST is not connected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EthPins {
     pub sclk: c_int,
     pub mosi: c_int,
     pub miso: c_int,
     pub cs: c_int,
+    pub irq: c_int,
 }
 
 /// The NerdQAxe family's HAT header (Q1370/Q1373 differ).
@@ -174,12 +180,22 @@ const QAXE_HAT: EthPins = EthPins {
     mosi: 12,
     miso: 16,
     cs: 21,
+    irq: -1,
 };
 const GAIA_ETH: EthPins = EthPins {
     sclk: 10,
     mosi: 3,
     miso: 16,
     cs: 21,
+    irq: -1,
+};
+/// OSM: the W5500 on the Nexus S1, reset by RC
+const NEXUS_ETH: EthPins = EthPins {
+    sclk: 12,
+    mosi: 11,
+    miso: 13,
+    cs: 10,
+    irq: 2,
 };
 
 fn eth_probe(p: &EthPins) -> bool {
@@ -290,6 +306,8 @@ struct Hw {
     vr_ok: bool,
     /// when the ASICs are asked for their temperatures next (NerdQAxe+)
     asic_temp_due_us: i64,
+    /// Nexus: the board check failed (wrong image), the regulator stays off
+    wrong_board: bool,
 }
 
 /// The board's state: the constants (a rev7 or a QX without its sensors
@@ -340,7 +358,8 @@ fn tag(id: BoardId) -> &'static CStr {
         Q1370 | Q1373 => c"q1370",
         NerdAxe => c"nerdaxe",
         NerdAxeGamma => c"nerdaxeGamma",
-        NerdAxeGaia => c"nerdaxeGaia",
+        NerdAxeGaia | NerdAxeGaiaPro => c"nerdaxeGaia",
+        NexusS1 | NexusS1_1 => c"nexus_s1",
         _ => c"nerdqaxe+",
     }
 }
@@ -355,7 +374,16 @@ fn own_tag(id: BoardId) -> &'static CStr {
 }
 
 fn is_axe(id: BoardId) -> bool {
-    matches!(id, NerdAxe | NerdAxeGamma | NerdAxeGaia)
+    matches!(id, NerdAxe | NerdAxeGamma) || is_gaia(id)
+}
+
+/// The Gaia and OSM's Gaia Copper Pro (the same hardware).
+fn is_gaia(id: BoardId) -> bool {
+    matches!(id, NerdAxeGaia | NerdAxeGaiaPro)
+}
+
+fn is_nexus(id: BoardId) -> bool {
+    matches!(id, NexusS1 | NexusS1_1)
 }
 
 fn is_q1370(id: BoardId) -> bool {
@@ -490,7 +518,8 @@ impl State {
         match self.id {
             NerdAxe => Variant::Axe,
             NerdAxeGamma => Variant::AxeGamma,
-            NerdAxeGaia => Variant::AxeGaia,
+            NerdAxeGaia | NerdAxeGaiaPro => Variant::AxeGaia,
+            NexusS1 | NexusS1_1 => Variant::Nexus,
             _ if matches!(hw.buck, Buck::Rev7(_)) => Variant::Rev7,
             _ => Variant::Classic,
         }
@@ -511,13 +540,15 @@ impl power::Hw for PowerHw<'_> {
             id if is_q1370(id) => {
                 self.hw.io.write(&mut Master, EXP_VREG, on);
             }
+            // no enable pin (GPIO10/13 are the W5500's)
+            id if is_nexus(id) => {}
             _ => gpio_set(QAXE_VREG_EN, on),
         }
     }
     fn ldo(&mut self, on: bool) {
         match self.id {
             NerdAxe | NerdAxeGamma => {}
-            NerdAxeGaia => gaia_ldo(on),
+            NerdAxeGaia | NerdAxeGaiaPro => gaia_ldo(on),
             id if is_q1370(id) => {
                 self.hw.io.write(&mut Master, EXP_LDO, on);
             }
@@ -528,7 +559,14 @@ impl power::Hw for PowerHw<'_> {
                     "{}",
                     if on { "Enabled LDOs" } else { "Disable LDOs" }
                 );
-                gpio_set(QAXE_LDO_EN, on);
+                gpio_set(
+                    if is_nexus(id) {
+                        NEXUS_LDO_EN
+                    } else {
+                        QAXE_LDO_EN
+                    },
+                    on,
+                );
             }
         }
     }
@@ -601,6 +639,16 @@ impl power::Hw for PowerHw<'_> {
             _ => s.shutdown = true,
         }
     }
+    fn probe_chips(&mut self, max: c_int) -> c_int {
+        self.b
+            .with_asic(0, |a| a.run(|d, u| d.probe_chip_count(u, max)))
+    }
+    fn set_wrong_board(&mut self) {
+        self.hw.wrong_board = true;
+    }
+    fn wrong_board(&mut self) -> bool {
+        self.hw.wrong_board
+    }
 }
 
 fn gaia_ldo(on: bool) {
@@ -628,6 +676,7 @@ impl Board {
             has_mux: [false; 2],
             vr_ok: true,
             asic_temp_due_us: 0,
+            wrong_board: false,
         };
         match id {
             Q1370 => q1370_release_expander(),
@@ -665,7 +714,9 @@ impl Board {
         }
         let p = profile::profile(id, &detect);
 
-        if !is_axe(id) {
+        if is_nexus(id) {
+            hw.buck = nexus::regulator(p.asic_count);
+        } else if !is_axe(id) {
             let chip = match id {
                 NerdEko => Chip::Tps53667 {
                     no_phase_shedding: false,
@@ -701,7 +752,7 @@ impl Board {
             Q1370 | Q1373 => vec![Mux::new(0x4c, Select::Expander(EXP_TMUX_A0, EXP_TMUX_A1))],
             _ => Vec::new(),
         };
-        if id == NerdAxeGaia {
+        if is_gaia(id) {
             hw.has_eth = eth_probe(&GAIA_ETH);
         }
         Board {
@@ -782,6 +833,15 @@ impl Board {
                     m.dev.set_cal(1.06, [-25.4; 4]);
                 }
             }
+            return true;
+        }
+
+        if is_nexus(id) {
+            crate::drivers::emc2302::init(&mut crate::drivers::i2c::Master, fan_invert);
+            self.set_fan_speed(fan_perc);
+            // the power stays off until init_asics(): LDOs off, reset low
+            gpio_output(NEXUS_LDO_EN, false);
+            gpio_output(QAXE_ASIC_RST, false);
             return true;
         }
 
@@ -901,7 +961,7 @@ impl Board {
 
     fn init_axe(&self, id: BoardId, fan_invert: bool, fan_perc: f32) -> bool {
         let t = tag(id);
-        if id == NerdAxeGaia {
+        if is_gaia(id) {
             // SAFETY: plain ESP-IDF GPIO calls on a board pin number, no pointers
             unsafe {
                 sys::gpio_pad_select_gpio(GAIA_LDO_EN as u32);
@@ -934,7 +994,7 @@ impl Board {
         );
         self.set_fan_speed(fan_perc);
         let tps = axe_tps();
-        if id == NerdAxeGaia {
+        if is_gaia(id) {
             tps.set_vin_config(10.5, 9.5, 10.5, 14.0);
             tps.set_iout_config(28.0, 33.0);
             // the BM1373 runs at 0.9..1.04 V: with the 1:2 divider that is
@@ -948,7 +1008,7 @@ impl Board {
             self.hw().vr_ok = false;
             return false;
         }
-        if id == NerdAxeGaia {
+        if is_gaia(id) {
             tps.set_frequency(&mut SmBus, 400);
         }
         self.set_voltage(0.0);
@@ -1147,7 +1207,7 @@ impl Board {
                         + 5.0
                 }
             }
-            NerdAxeGamma | NerdAxeGaia => {
+            NerdAxeGamma | NerdAxeGaia | NerdAxeGaiaPro => {
                 if !initialized {
                     return crate::drivers::emc2101::internal_temp(&mut crate::drivers::i2c::Master)
                         as f32
@@ -1192,7 +1252,7 @@ impl Board {
         let id = self.id();
         match id {
             NerdAxe => 0.0,
-            NerdAxeGamma | NerdAxeGaia => {
+            NerdAxeGamma | NerdAxeGaia | NerdAxeGaiaPro => {
                 let t = axe_tps().temperature(&mut SmBus);
                 log!(
                     Info,
@@ -1201,6 +1261,18 @@ impl Board {
                     crate::util::cutil::fixed(t as f64, 3)
                 );
                 t
+            }
+            // OSM: the TMP1075 next to the TPS546, as the vendor firmware
+            // (the S1-1 has only one); the TPS546's own sensor reads about
+            // 4 C higher and stays available as the internal temperature
+            NexusS1 | NexusS1_1 => {
+                let sensor = if id == NexusS1 { VR_TMP1075 } else { 0 };
+                let t = crate::drivers::tmp1075::read_temperature(sensor);
+                if t != 0.0 {
+                    t
+                } else {
+                    self.vr_temp_internal()
+                }
             }
             _ => {
                 let hw = self.hw();
@@ -1238,7 +1310,7 @@ impl Board {
                 3 => crate::idf::adc::vcore_mv() as f32 / 1000.0,
                 _ => 0.0,
             },
-            NerdAxeGamma | NerdAxeGaia => {
+            NerdAxeGamma | NerdAxeGaia | NerdAxeGaiaPro => {
                 let tps = axe_tps();
                 let pin = || tps.vout(&mut SmBus) * tps.iout(&mut SmBus) + AXE_POWER_OFFSET;
                 match what {
@@ -1393,19 +1465,20 @@ impl Board {
         let id = self.id();
         let hw = self.hw();
         match id {
-            Q1370 => true,
-            Q1373 | NerdAxeGaia => hw.has_eth,
+            Q1370 | NexusS1 | NexusS1_1 => true,
+            Q1373 | NerdAxeGaia | NerdAxeGaiaPro => hw.has_eth,
             NerdAxe | NerdAxeGamma => false,
             _ => hw.hat_detected,
         }
     }
 
-    /// The W5500 pins of an ethernet HAT; None without one.
+    /// The W5500 pins of an ethernet HAT (or the Nexus); None without one.
     pub fn eth_pins(&self) -> Option<EthPins> {
         let id = self.id();
         let hw = self.hw();
         match id {
-            NerdAxeGaia => Some(GAIA_ETH),
+            NerdAxeGaia | NerdAxeGaiaPro => Some(GAIA_ETH),
+            NexusS1 | NexusS1_1 => Some(NEXUS_ETH),
             NerdAxe | NerdAxeGamma | Q1370 | Q1373 => None,
             // the CAN HAT uses GPIO16/21; the temperature muxes' select
             // lines are GPIO2/12 (SCLK/MOSI)
@@ -1419,7 +1492,8 @@ impl Board {
     /// `detectEthernet()`: probes the HAT once everything sharing its pins
     /// is known.
     pub fn detect_ethernet(&self) {
-        if is_axe(self.id()) {
+        let id = self.id();
+        if is_axe(id) || is_nexus(id) {
             return;
         }
         let pins = self.eth_pins();
@@ -1430,14 +1504,14 @@ impl Board {
     pub fn has_can_extension(&self) -> bool {
         match self.id() {
             Q1370 | Q1373 => true,
-            id if is_axe(id) => false,
+            id if is_axe(id) || is_nexus(id) => false,
             _ => self.hw().has_can_ext,
         }
     }
 
     pub fn is_can_slave(&self) -> bool {
         let id = self.id();
-        if is_axe(id) {
+        if is_axe(id) || is_nexus(id) {
             return false;
         }
         let hw = self.hw();
@@ -1484,7 +1558,7 @@ impl Board {
     pub fn can_pins(&self) -> (c_int, c_int) {
         match self.id() {
             Q1370 | Q1373 => (1, 10),
-            id if is_axe(id) => (-1, -1),
+            id if is_axe(id) || is_nexus(id) => (-1, -1),
             _ => (21, 16),
         }
     }
@@ -1580,7 +1654,16 @@ pub mod api {
         let Some(id) = BoardId::from_int(id) else {
             return false;
         };
-        let _ = BOARD.set(Board::new(id));
+        let board = Board::new(id);
+        if is_nexus(id) {
+            // before the settings are loaded
+            let (count, mv) = {
+                let s = board.state();
+                (s.p.asic_count, s.p.default_voltage_mv)
+            };
+            nexus::take_over_settings(count, mv as u16);
+        }
+        let _ = BOARD.set(board);
         // the board's ASIC chain on the UART
         if let Some(asic) = Asics::new(board_asic_chip(), crate::drivers::serial::uart()) {
             let _ = b().asic.set(Box::leak(Box::new(asic)));
@@ -1593,7 +1676,7 @@ pub mod api {
         match b().id() {
             NerdAxe => 0,
             NerdQAxePlus | NerdOctaxePlus => 1,
-            NerdAxeGaia | Q1373 => 3,
+            NerdAxeGaia | NerdAxeGaiaPro | Q1373 | NexusS1 | NexusS1_1 => 3,
             _ => 2,
         }
     }
@@ -1698,6 +1781,7 @@ pub mod api {
     /// The constants and settings the getters read.
     pub struct Info {
         pub device_model: &'static CStr,
+        pub display_name: &'static CStr,
         pub mining_agent: &'static CStr,
         pub asic_model: &'static CStr,
         pub swarm_color: &'static CStr,
@@ -1741,6 +1825,9 @@ pub mod api {
         pub shutdown: bool,
         pub frequencies: &'static [u32],
         pub voltages: &'static [u32],
+        pub current_guard_a: f32,
+        pub temp_guard_margin_c: f32,
+        pub tune_steps: &'static [profile::TuneStep],
     }
 
     /// A snapshot of the board's values.
@@ -1749,6 +1836,7 @@ pub mod api {
         let p = &s.p;
         Info {
             device_model: p.device_model,
+            display_name: p.display_name,
             mining_agent: p.mining_agent,
             asic_model: p.asic_model,
             swarm_color: p.swarm_color,
@@ -1792,7 +1880,15 @@ pub mod api {
             shutdown: s.shutdown,
             frequencies: p.frequencies,
             voltages: p.voltages,
+            current_guard_a: p.current_guard_a,
+            temp_guard_margin_c: p.temp_guard_margin_c,
+            tune_steps: p.tune_steps,
         }
+    }
+
+    /// OSM: the core voltage a guard sets with `mhz` (0: keep it).
+    pub fn board_guard_voltage_mv(mhz: c_int) -> c_int {
+        b().state().p.guard_voltage_mv(mhz)
     }
 
     pub fn board_is_initialized() -> bool {
@@ -1845,6 +1941,15 @@ mod tests {
         assert!(board(Q1370).has_ethernet());
         assert!(board(Q1373).has_can_extension());
         assert!(!board(NerdAxe).has_can_extension());
+        assert_eq!(board(NerdAxeGaiaPro).eth_pins(), Some(GAIA_ETH));
+        for id in [NexusS1, NexusS1_1] {
+            let b = board(id);
+            assert_eq!(b.can_pins(), (-1, -1));
+            assert!(b.has_ethernet() && !b.has_can_extension() && !b.is_can_slave());
+            assert_eq!(b.eth_pins(), Some(NEXUS_ETH));
+            b.detect_ethernet();
+            assert!(b.has_ethernet());
+        }
     }
 
     #[test]
@@ -1853,6 +1958,9 @@ mod tests {
             (NerdAxe, Variant::Axe),
             (NerdAxeGamma, Variant::AxeGamma),
             (NerdAxeGaia, Variant::AxeGaia),
+            (NerdAxeGaiaPro, Variant::AxeGaia),
+            (NexusS1, Variant::Nexus),
+            (NexusS1_1, Variant::Nexus),
             (Q1373, Variant::Classic),
         ] {
             let b = board(id);

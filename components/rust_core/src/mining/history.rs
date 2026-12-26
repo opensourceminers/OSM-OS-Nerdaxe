@@ -128,6 +128,8 @@ pub struct History {
     asic_temps: Vec<f32>,
     avgs: [Avg; 4],
     shares: Vec<u32>,
+    /// OSM: the first sample with a hashrate
+    first_hash: Option<i64>,
 }
 
 /// The averages' windows: 1 min, 10 min, 1 h, 1 d.
@@ -152,6 +154,7 @@ impl History {
             asic_temps: buffer()?,
             avgs: WINDOWS_MS.map(Avg::new),
             shares: vec![0; chips],
+            first_hash: None,
         })
     }
 
@@ -168,6 +171,9 @@ impl History {
         self.vreg_temps[i] = vreg_temp;
         self.asic_temps[i] = asic_temp;
         self.timestamps[i] = timestamp;
+        if self.first_hash.is_none() && self.rates[i] > 0 {
+            self.first_hash = Some(self.n);
+        }
         self.n += 1;
         for (avg, values) in self.avgs.iter_mut().zip(&mut self.averages) {
             avg.update(self.n, &self.rates, &self.timestamps);
@@ -183,6 +189,38 @@ impl History {
             format!("{}GH{mark}", fixed(avg.avg as f32 as f64, 3))
         };
         format!("hashrate: 1m:{} 10m:{} 1h:{} 1d:{}", a(0), a(1), a(2), a(3))
+    }
+
+    /// OSM: the hashrate of the last hour for the display: the curve of the
+    /// 1 min averages, oldest first (-1: no data), and the average (0 in the
+    /// first minute). The time before the first hash does not count; the
+    /// curve starts a minute after it (its averages rise from 0).
+    pub fn last_hour(&self, chart: &mut [f32]) -> f32 {
+        const HOUR: i64 = (3_600_000 / PERIOD_MS) as i64;
+        const RAMP: i64 = (60_000 / PERIOD_MS) as i64;
+        chart.fill(-1.0);
+        let Some(first) = self.first_hash else {
+            return 0.0;
+        };
+        let begin = self.n - HOUR;
+        let points = chart.len() as i64;
+        for (x, v) in chart.iter_mut().enumerate() {
+            let x = x as i64;
+            let from = (begin + x * HOUR / points).max(first + RAMP);
+            let to = begin + (x + 1) * HOUR / points;
+            if from < to {
+                let sum: f32 = (from..to).map(|i| self.averages[0][wrap(i)]).sum();
+                *v = sum / (to - from) as f32;
+            }
+        }
+        let start = begin.max(first);
+        if self.n - start < RAMP {
+            return 0.0;
+        }
+        let sum: f64 = (start..self.n)
+            .map(|i| self.rates[wrap(i)] as f64 / 1024.0)
+            .sum();
+        (sum / (self.n - start) as f64) as f32
     }
 
     /// Counts a share of chip `asic`; the log line with all counts.
@@ -330,6 +368,14 @@ pub fn init(asic_count: usize) -> bool {
     ok
 }
 
+/// OSM: see `History::last_hour`.
+pub fn last_hour(chart: &mut [f32]) -> f32 {
+    with(|h| h.last_hour(chart)).unwrap_or_else(|| {
+        chart.fill(-1.0);
+        0.0
+    })
+}
+
 /// A sample (every 5 s).
 pub fn push(rate: f32, vreg_temp: f32, asic_temp: f32, timestamp_ms: u64) {
     let line = with(|h| {
@@ -411,6 +457,45 @@ mod tests {
         assert!(h
             .summary()
             .starts_with("hashrate: 1m:2000.000GH  10m:1500.000GH*"));
+    }
+
+    #[test]
+    fn last_hour_without_the_time_before_the_first_hash() {
+        let mut h = History::new(0).unwrap();
+        let mut chart = [0.0; 160];
+        let mut t = 0;
+        let mut push = |h: &mut History, rate: f32, n: usize| {
+            for _ in 0..n {
+                t += PERIOD_MS;
+                h.push(rate, 50.0, 60.0, t);
+            }
+        };
+        // the start: no hashrate for 2 min
+        push(&mut h, 0.0, 24);
+        assert_eq!(h.last_hour(&mut chart), 0.0);
+        assert!(chart.iter().all(|&v| v == -1.0));
+        // too short for an average
+        push(&mut h, 1000.0, 11);
+        assert_eq!(h.last_hour(&mut chart), 0.0);
+        assert!(chart.iter().all(|&v| v == -1.0));
+        // 30 min: the average is not pulled down, the right half is filled
+        push(&mut h, 1000.0, 349);
+        assert!((h.last_hour(&mut chart) - 1000.0).abs() < 0.01);
+        assert_eq!(chart[0], -1.0);
+        assert!((chart[159] - 1000.0).abs() < 0.01);
+        assert!(chart
+            .iter()
+            .all(|&v| v == -1.0 || (v - 1000.0).abs() < 0.01));
+        let filled = chart.iter().filter(|&&v| v > 0.0).count();
+        assert!((76..=78).contains(&filled), "{filled}");
+        // over a day (the ring wrapped): only the last hour
+        push(&mut h, 2000.0, SAMPLES + 100);
+        assert!((h.last_hour(&mut chart) - 2000.0).abs() < 0.01);
+        assert!(chart.iter().all(|&v| (v - 2000.0).abs() < 0.01));
+        // more points than samples: no gaps at the right edge
+        let mut wide = [0.0; 1000];
+        h.last_hour(&mut wide);
+        assert!(wide.iter().any(|&v| v > 0.0));
     }
 
     #[test]
