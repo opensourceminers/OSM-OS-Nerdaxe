@@ -103,6 +103,7 @@ bool osm_ui_create(const char *device_name, const char *version);
 lv_obj_t *osm_ui_page(int page);
 
 void osm_ui_update(const osm_data_t *d);
+void osm_ui_share(void); // the pool accepted a share
 void osm_ui_set_ip(const char *ip);
 void osm_ui_set_ssid(const char *ssid);
 void osm_ui_set_status(const char *text); // connect page

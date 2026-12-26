@@ -164,6 +164,12 @@ impl Ui {
         unsafe { raw::osm_ui_update(d) };
     }
 
+    /// Shows that the pool accepted a share.
+    pub(crate) fn share(&mut self, _: &Lvgl) {
+        // SAFETY: lock held (token)
+        unsafe { raw::osm_ui_share() };
+    }
+
     pub(crate) fn show_fault(&mut self, _: &Lvgl, e: c_int, code: u32) {
         use crate::system::error;
         let temp = match e {

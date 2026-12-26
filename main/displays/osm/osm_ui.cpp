@@ -431,61 +431,115 @@ void beacon(Point p, Rgb c, uint32_t now)
     P.disc(p.x, p.y, 2.2f, WHITE);
 }
 
-constexpr int SEGMENTS = 44;
 constexpr float SWEEP = 270;
+constexpr float BLOOM = 17; // reach of the light around the gauge
 
-// Gauge of segments from 7:30 to 4:30. fraction: lit part. pulse 0..1: a light runs along.
-void gauge(float cx, float cy, float r, float width, float fraction, bool color, float pulse)
+// Distance and angle of the pixels around a gauge, computed once: the ring is animated.
+struct Polar
 {
-    Rect c = P.clip();
-    float outer = r + width / 2 + 1, inner = r - width / 2 - 1;
-    int x0 = std::max(c.x, (int) (cx - outer)), x1 = std::min(c.x + c.w - 1, (int) (cx + outer));
-    int y0 = std::max(c.y, (int) (cy - outer)), y1 = std::min(c.y + c.h - 1, (int) (cy + outer));
-    const float step = SWEEP / SEGMENTS;
-    const float toPx = r * PI / 180;
-    float lit = clamp01(fraction) * SEGMENTS;
-    float runner = pulse * (lit + 8) - 4;
+    uint16_t dist;  // 1/256 pixel
+    uint16_t angle; // 1/128 degree, 0 = start of the gauge
+};
+constexpr int POLAR = 160;
+Polar *s_polar = nullptr;
 
-    // light around the lit part
-    if (lit > 0.5f) {
-        for (int i = 0; i < 9; i++) {
-            float at = (135 + SWEEP * clamp01(fraction) * (i + 0.5f) / 9) * PI / 180;
-            float k = (i + 1) / 9.0f;
-            P.glow(cx + r * cosf(at), cy + r * sinf(at), 21, 21, color ? ramp(k * fraction) : grayRamp(k), 0.10f + 0.12f * k);
+Polar polarAt(float dx, float dy)
+{
+    float deg = atan2f(dy, dx) * 180 / PI - 135;
+    if (deg < 0) {
+        deg += 360;
+    }
+    return {(uint16_t) std::min(65535.0f, sqrtf(dx * dx + dy * dy) * 256), (uint16_t) (deg * 128)};
+}
+
+// Ring from 7:30 to 4:30. fraction: lit part, shine 0..1: the whole ring lights up green.
+// The center has to be on whole pixels and stay the same (see s_polar).
+void gauge(int cx, int cy, float r, float width, float fraction, bool color, float shine)
+{
+    constexpr int HALF = POLAR / 2;
+    if (!s_polar) {
+        s_polar = (Polar *) pictureAlloc(POLAR * POLAR * sizeof(Polar));
+        for (int i = 0; s_polar && i < POLAR * POLAR; i++) {
+            s_polar[i] = polarAt(i % POLAR - HALF + 0.5f, i / POLAR - HALF + 0.5f);
         }
     }
-    for (int y = y0; y <= y1; y++) {
-        for (int x = x0; x <= x1; x++) {
-            float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
-            float d2 = dx * dx + dy * dy;
-            if (d2 < inner * inner || d2 > outer * outer) {
+    const Rect c = P.clip();
+    const int reach = std::min(HALF, (int) (r + BLOOM) + 1);
+    const int x0 = std::max(c.x, cx - reach), x1 = std::min(c.x + c.w, cx + reach);
+    const int y0 = std::max(c.y, cy - reach), y1 = std::min(c.y + c.h, cy + reach);
+    const float toPx = r * PI / 180, half = width / 2;
+    const float end = SWEEP * clamp01(fraction);
+    const bool lit = end > 0.5f;
+
+    // colours along the ring. The light fades as green and changes its colour late and quickly:
+    // halfway between orange and green is a muddy olive
+    const float tint = easeInOut(shine / 0.35f);
+    constexpr int STEPS = 64;
+    static Rgb body[STEPS + 1], light[STEPS + 1];
+    for (int i = 0; i <= STEPS; i++) {
+        float t = i / (float) STEPS;
+        Rgb base = color ? ramp(t) : grayRamp(t);
+        Rgb green = mix(hex(0x1FA84A), hex(0x7DFFA6), t);
+        body[i] = mix(base, green, tint);
+        light[i] = mix(base, GREEN, tint);
+    }
+    const Rgb track = mix(WHITE, GREEN, tint);
+    const float trackAlpha = 0.09f + 0.16f * shine;
+
+    for (int y = y0; y < y1; y++) {
+        for (int x = x0; x < x1; x++) {
+            Polar p = s_polar ? s_polar[(y - cy + HALF) * POLAR + x - cx + HALF] : polarAt(x - cx + 0.5f, y - cy + 0.5f);
+            float across = p.dist / 256.0f - r;
+            if (across > BLOOM || across < -BLOOM) {
                 continue;
             }
-            float cover = clamp01(width / 2 + 0.5f - fabsf(sqrtf(d2) - r));
-            float deg = atan2f(dy, dx) * 180 / PI - 135;
-            if (deg < 0) {
-                deg += 360;
+            float deg = p.angle / 128.0f;
+            // pixels beyond the ends, for the round caps
+            float before = 360 - deg;
+            float pastTrack = deg <= SWEEP ? 0 : std::min(deg - SWEEP, before) * toPx;
+            float pastEnd = deg <= end ? 0 : std::min(deg - end, before) * toPx;
+            float away = fabsf(across);
+            int step = (int) (std::min(deg, end) / SWEEP * STEPS + 0.5f);
+            if (deg > end && before < deg - end) {
+                step = 0;
             }
-            if (cover <= 0 || deg >= SWEEP) {
+
+            // the light: strongest at the end of the lit part
+            float d2 = lit ? (across * across + pastEnd * pastEnd) / (BLOOM * BLOOM) : 1;
+            if (d2 < 1) {
+                float k = 1 - d2;
+                float strength = 0.07f + 0.17f * step / STEPS + 0.30f * shine;
+                P.add(x, y, light[step], strength * k * k * k);
+            }
+            if (away > half + 0.5f) {
                 continue;
             }
-            int seg = std::min((int) (deg / step), SEGMENTS - 1);
-            float off = fabsf(deg - (seg + 0.5f) * step) * toPx;
-            cover *= clamp01(step * toPx / 2 - 1.0f - off + 0.5f);
-            if (cover <= 0) {
+            float cover = pastTrack > 0 ? sqrtf(across * across + pastTrack * pastTrack) : away;
+            cover = clamp01(half + 0.5f - cover);
+            if (cover > 0) {
+                P.blend(x, y, BLACK, cover * 0.35f);
+                P.blend(x, y, track, cover * trackAlpha);
+            }
+            if (!lit) {
                 continue;
             }
-            float on = clamp01(lit - seg);
-            Rgb col = color ? ramp((seg + 0.5f) / SEGMENTS) : grayRamp((seg + 0.5f) / SEGMENTS);
-            if (pulse > 0 && on > 0) {
-                float k = clamp01(1 - fabsf(seg - runner) / 4);
-                col = mix(col, WHITE, k * k);
-            }
-            P.blend(x, y, WHITE, cover * 0.11f * (1 - on));
+            float on = clamp01(half + 0.5f - (pastEnd > 0 ? sqrtf(across * across + pastEnd * pastEnd) : away));
             if (on > 0) {
-                P.blend(x, y, col, cover * on);
+                // round like a tube: bright along the middle, darker at the edges
+                float v = across / half;
+                Rgb col = mix(body[step], BLACK, 0.34f * v * v);
+                float gloss = clamp01(1 - fabsf(v - 0.25f) * 2.2f);
+                col = mix(col, WHITE, gloss * (0.20f + 0.22f * shine));
+                P.blend(x, y, col, on);
             }
         }
+    }
+    // the bright end
+    if (lit) {
+        float at = (135 + end) * PI / 180;
+        float ex = cx + r * cosf(at), ey = cy + r * sinf(at);
+        P.glow(ex, ey, 12, 12, light[(int) (end / SWEEP * STEPS)], 0.45f);
+        P.disc(ex, ey, half - 2, WHITE, color ? 0.92f : 0.5f);
     }
 }
 
@@ -605,6 +659,33 @@ bool counting(uint32_t now)
 float pulse(uint32_t now)
 {
     return s_pulse && now - s_pulseAt < PULSE_MS ? (now - s_pulseAt) / (float) PULSE_MS : 0;
+}
+
+// The green light of an accepted share: quickly on, slowly off. Painting the gauge takes too long
+// for a smooth light, so it is painted in three steps of brightness and the frames are faded
+// between them.
+constexpr int SHINE_UP_MS = 220;
+constexpr int SHINE_MS = 1200;
+constexpr int SHINE_KEYS = 3;
+constexpr float SHINE_KEY[SHINE_KEYS] = {0, 0.35f, 1}; // at 0.35 the colour is green, see gauge()
+uint8_t *s_shineKey[SHINE_KEYS] = {};
+bool s_shineNew = false; // a share, its light has not started yet
+bool s_shineOn = false;
+uint32_t s_shineAt = 0;
+uint32_t s_shineKeysAt = 0;
+float s_shineFrom = 0;  // a share during the light starts from the present brightness
+float s_shinePaint = 0; // for homeFront()
+
+float shine(uint32_t now)
+{
+    uint32_t t = now - s_shineAt;
+    if (!s_shineOn || t >= SHINE_MS) {
+        return 0;
+    }
+    if (t < SHINE_UP_MS) {
+        return s_shineFrom + (1 - s_shineFrom) * easeInOut(t / (float) SHINE_UP_MS);
+    }
+    return 1 - easeInOut(part(t, SHINE_UP_MS, SHINE_MS));
 }
 
 // --- start: the cube flies in, turns into the logo
@@ -789,13 +870,13 @@ void homeFront(uint32_t now, uint32_t)
     if (c.x < GAUGE.x + GAUGE.w) {
         // without a pool the last hashrate is only a memory: gray
         float full = D.hashrate_expected > 0 ? D.hashrate_expected : std::max(D.hashrate_1h, D.hashrate);
-        gauge(GX, GY, GR, 9, full > 0 ? s_hash / full : 0, online(), pulse(now));
+        gauge((int) GX, (int) GY, GR, 9, full > 0 ? s_hash / full : 0, online(), s_shinePaint);
         fmtHash(buf, sizeof(buf), s_hash);
         const lv_font_t &font = Painter::textWidth(osm_num40, buf) > 92 ? osm_text28 : osm_num40;
         P.textGlow(font, (int) GX, 104, buf, hashBottom, 0.35f, Align::Center);
         P.text(font, (int) GX, 104, buf, Fill(hashTop, hashBottom), Align::Center);
         P.text(osm_text13, (int) GX, 121, "TH/s", Fill(GRAY), Align::Center);
-        caption((int) GX, 145, "1 H AVERAGE", Align::Center);
+        caption((int) GX, 145, "1 H AVG", Align::Center);
         if (D.hashrate_1h > 0) {
             fmtHash(buf, sizeof(buf), D.hashrate_1h);
         } else {
@@ -833,7 +914,7 @@ void homeFront(uint32_t now, uint32_t)
 Rect homeAnimate(uint32_t now, uint32_t)
 {
     Rect r = NONE;
-    if (counting(now) || pulse(now) > 0) {
+    if (counting(now)) {
         r = GAUGE;
     }
     Point p;
@@ -1493,6 +1574,63 @@ void repaintAll()
     repaint(ALL);
 }
 
+// The picture of the gauge in every brightness, not shown yet
+void shineKeys()
+{
+    s_hash = D.hashrate; // no counting during the light
+    s_hashAt = millis() - COUNT_UP_MS - FRAME_MS;
+    P.clip(GAUGE);
+    for (int i = 0; i < SHINE_KEYS; i++) {
+        P.copyFrom(s_slot[s_cur].back);
+        s_shinePaint = SHINE_KEY[i];
+        homeFront(millis(), 0);
+        P.pack(s_shineKey[i]);
+    }
+    s_shinePaint = 0;
+    s_shineKeysAt = millis();
+}
+
+// The light of a share on the main page; false: nothing to do, the page is painted as usual.
+bool shineTick()
+{
+    if (s_slot[s_cur].page != OSM_PAGE_HOME || s_over.canvas || s_dirtyOverlay || s_dirtyBack || !s_shineKey[0] || !s_shineKey[1] || !s_shineKey[2]) {
+        s_dirty = s_dirty || s_shineOn;
+        s_shineOn = s_shineNew = false;
+        return false;
+    }
+    if (s_shineNew) {
+        s_shineNew = false;
+        // new values wait for the end of the light, but not forever
+        if (!s_shineOn || (s_dirty && millis() - s_shineKeysAt > 3000)) {
+            if (s_dirty) {
+                s_dirty = false;
+                repaint({GAUGE.x + GAUGE.w, 0, W - GAUGE.x - GAUGE.w, H});
+            }
+            shineKeys();
+        }
+        s_shineFrom = shine(millis());
+        s_shineAt = millis();
+        s_shineOn = true;
+    }
+    if (!s_shineOn) {
+        return false;
+    }
+    uint32_t start = millis();
+    float v = shine(start);
+    int i = v < SHINE_KEY[1] ? 0 : 1;
+    P.clip(GAUGE);
+    P.fade(s_shineKey[i], s_shineKey[i + 1], (int) (256 * (v - SHINE_KEY[i]) / (SHINE_KEY[i + 1] - SHINE_KEY[i])));
+    P.toPanel(s_slot[s_cur].px);
+    invalidate(s_slot[s_cur].canvas, GAUGE);
+    if (millis() - s_shineAt >= SHINE_MS) {
+        s_shineOn = false;
+        s_dirty = s_dirty || v > 0;
+    }
+    // the time of this frame only: the first one also paints the keys, the next has to follow soon
+    lv_timer_set_period(s_timer, std::max<uint32_t>(FRAME_MS, (millis() - start) * 3));
+    return true;
+}
+
 // 0 = none, 1 = fault, 2 = block
 int overlayKind()
 {
@@ -1545,6 +1683,9 @@ void tick(lv_timer_t *timer)
 {
     uint32_t start = millis();
     if (!s_ready || !s_running) {
+        return;
+    }
+    if (shineTick()) {
         return;
     }
     if (s_dirtyBack) {
@@ -1613,6 +1754,10 @@ bool osm_ui_create(const char *device_name, const char *version)
             s.canvas = canvas(s.scr, s.px, 0, 0, W, H);
         }
     }
+    // without them there is no light, everything else works
+    for (uint8_t *&k : s_shineKey) {
+        k = (uint8_t *) pictureAlloc(GAUGE.w * GAUGE.h * 3);
+    }
     s_ready = ok;
     if (ok) {
         s_timer = lv_timer_create(tick, FRAME_MS, NULL);
@@ -1633,6 +1778,7 @@ lv_obj_t *osm_ui_page(int page)
     s.shownAt = millis();
     s_hash = D.hashrate;
     s_dirty = s_dirtyBack = false;
+    s_shineOn = s_shineNew = false;
     repaintAll();
     updateOverlay();
     return s.scr;
@@ -1644,10 +1790,6 @@ void osm_ui_update(const osm_data_t *d)
         return;
     }
     uint32_t now = millis();
-    if (s_haveData && d->shares > D.shares) {
-        s_pulse = true;
-        s_pulseAt = now;
-    }
     bool changed = d->hashrate != D.hashrate;
     D = *d;
     D.pool_host[sizeof(D.pool_host) - 1] = 0;
@@ -1668,6 +1810,17 @@ void osm_ui_update(const osm_data_t *d)
     }
     prepareChart();
     s_dirty = true;
+}
+
+void osm_ui_share()
+{
+    if (!s_ready || !s_running) {
+        return;
+    }
+    s_pulse = true;
+    s_pulseAt = millis();
+    s_shineNew = true;
+    lv_timer_set_period(s_timer, FRAME_MS);
 }
 
 void osm_ui_set_ip(const char *ip)

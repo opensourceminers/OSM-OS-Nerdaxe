@@ -69,6 +69,9 @@ class Painter {
     void clear(Rgb c);
     void copyFrom(const uint8_t *picture); // the clip area
     void copyTo(uint8_t *picture) const;
+    // the clip area without gaps (clip w * h * 3 bytes); fade: t 0..256 from picture a to b
+    void pack(uint8_t *dst) const;
+    void fade(const uint8_t *a, const uint8_t *b, int t);
     // the clip area as RGB565 (as LVGL stores it) into a picture with rows of `stride` pixels
     void toPanel(lv_color_t *dst, int stride = W) const;
 

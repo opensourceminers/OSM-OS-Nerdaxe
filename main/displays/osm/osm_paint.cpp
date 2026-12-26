@@ -88,6 +88,23 @@ void Painter::copyTo(uint8_t *dst) const
     }
 }
 
+void Painter::pack(uint8_t *dst) const
+{
+    for (int y = 0; y < m_clip.h; y++) {
+        memcpy(dst + y * m_clip.w * 3, m_px + ((m_clip.y + y) * W + m_clip.x) * 3, m_clip.w * 3);
+    }
+}
+
+void Painter::fade(const uint8_t *a, const uint8_t *b, int t)
+{
+    for (int y = 0; y < m_clip.h; y++) {
+        uint8_t *d = m_px + ((m_clip.y + y) * W + m_clip.x) * 3;
+        for (int i = 0; i < m_clip.w * 3; i++, a++, b++) {
+            d[i] = (uint8_t) (*a + (((*b - *a) * t) >> 8));
+        }
+    }
+}
+
 void Painter::toPanel(lv_color_t *dst, int stride) const
 {
     // ordered dithering (8 x 8 Bayer): RGB565 has only 32 steps, dark gradients would show bands.

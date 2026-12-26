@@ -12,9 +12,14 @@
 //! SV2 task, the ASIC result task and the CAN master, and 64-bit values and
 //! the difficulty strings must not be read half-written on the 32-bit CPU.
 
+use core::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
 use crate::pool::coinbase::network_difficulty;
+
+/// Counts every time shares were accepted, for the light on the display: it
+/// looks at this in every cycle, without the lock of the counters.
+pub static ACCEPTED_EVENTS: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -116,6 +121,9 @@ impl PoolStats {
     pub fn shares_accepted(&mut self, pool: i32, count: u32, now_us: u64) {
         if let Some(i) = self.slot(pool) {
             self.s.accepted[i] = self.s.accepted[i].saturating_add(count as u64);
+            if count > 0 {
+                ACCEPTED_EVENTS.fetch_add(1, Ordering::Relaxed);
+            }
         }
         self.s.last_response_us = now_us;
     }

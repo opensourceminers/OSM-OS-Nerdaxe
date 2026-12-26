@@ -181,6 +181,7 @@ int main(int argc, char **argv)
                 d.shares++;
                 d.hashrate += 31;
                 osm_ui_update(&d);
+                osm_ui_share();
             }
             film(ms);
         };
@@ -197,15 +198,21 @@ int main(int argc, char **argv)
     }
     pages("");
 
-    // a share: the light runs along the gauge, the cube gets a push
+    // a share: the gauge lights up green, the cube gets a push
     show(OSM_PAGE_HOME, nullptr);
     d.shares++;
     osm_ui_update(&d);
-    run(500);
+    osm_ui_share();
+    run(200);
     save("10_home_share");
+    run(500);
+    save("10_home_share_fading");
+    run(700);
+    save("10_home_share_over");
     show(OSM_PAGE_HUNT, nullptr);
     d.shares++;
     osm_ui_update(&d);
+    osm_ui_share();
     run(300);
     save("11_hunt_share");
 

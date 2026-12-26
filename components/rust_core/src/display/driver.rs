@@ -86,6 +86,8 @@ static DRIVER: Mutex<Option<Driver>> = Mutex::new(None);
 struct Driver {
     l: Lvgl,
     ui: Ui,
+    /// `ACCEPTED_EVENTS` already shown
+    shares_seen: u32,
     state: State,
     state_start_us: i64,
     /// a state another task asked for: only the LVGL task paints pages
@@ -546,6 +548,12 @@ impl Driver {
         let now = now_us();
         let ms = ((now - self.tick_us) / 1000).max(0);
         self.tick_us += ms * 1000;
+        let shares =
+            crate::pool::stats::ACCEPTED_EVENTS.load(core::sync::atomic::Ordering::Relaxed);
+        if shares != self.shares_seen {
+            self.shares_seen = shares;
+            self.ui.share(&self.l);
+        }
         // SAFETY: lock held (`self`)
         let wait = unsafe {
             raw::lv_tick_inc(ms as u32);
@@ -830,6 +838,7 @@ pub mod api {
             pending: None,
             animation_until_us: 0,
             tick_us: now_us(),
+            shares_seen: 0,
             large_hashrate: false,
             last_keypress_us: 0,
             on: false,
