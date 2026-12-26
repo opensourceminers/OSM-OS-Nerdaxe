@@ -1,0 +1,34 @@
+<div class="profiles-row">
+  <ng-container *ngIf="!adding">
+    <nb-select size="small" class="profile-select" [(selected)]="selected" (selectedChange)="pick($event)"
+      [placeholder]="'PROFILES.NONE' | translate" [disabled]="!profiles.length">
+      <nb-option *ngFor="let p of profiles; let i = index" [value]="p">
+        {{ p.name }}<span *ngIf="active === i">&nbsp;({{ 'PROFILES.ACTIVE' | translate }})</span>
+      </nb-option>
+    </nb-select>
+    <button type="button" nbButton size="small" status="primary" (click)="apply()" [disabled]="selected === null">
+      {{ 'PROFILES.APPLY' | translate }}
+    </button>
+    <button type="button" nbButton size="small" ghost (click)="startAdd()" [disabled]="!canAdd"
+      [nbTooltip]="'PROFILES.ADD_HINT' | translate">
+      <nb-icon icon="plus-outline"></nb-icon>
+    </button>
+    <button type="button" nbButton size="small" ghost status="danger" (click)="remove()" [disabled]="selected === null"
+      [nbTooltip]="'PROFILES.DELETE' | translate">
+      <nb-icon icon="trash-2-outline"></nb-icon>
+    </button>
+  </ng-container>
+
+  <ng-container *ngIf="adding">
+    <input nbInput fieldSize="small" maxlength="32" [(ngModel)]="newName"
+      [placeholder]="'PROFILES.NAME' | translate" (keyup.enter)="add()" />
+    <button type="button" nbButton size="small" status="primary" (click)="add()" [disabled]="!newName.trim()">
+      {{ 'PROFILES.SAVE' | translate }}
+    </button>
+    <button type="button" nbButton size="small" ghost (click)="adding = false">
+      {{ 'PROFILES.CANCEL' | translate }}
+    </button>
+  </ng-container>
+
+  <nb-icon icon="info-outline" class="info" [nbTooltip]="'PROFILES.HELP' | translate"></nb-icon>
+</div>

@@ -1,0 +1,19 @@
+.profiles-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  .profile-select {
+    min-width: 12rem;
+  }
+
+  input {
+    max-width: 14rem;
+  }
+
+  .info {
+    cursor: help;
+    opacity: 0.7;
+  }
+}
